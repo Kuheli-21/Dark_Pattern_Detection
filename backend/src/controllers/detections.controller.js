@@ -21,9 +21,10 @@ const listDetections = async (req, res, next) => {
     }
 
     if (req.query.domain) {
-      const website = await Website.findOne({ domain: req.query.domain.toLowerCase().trim() });
-      if (website) {
-        query.websiteId = website._id;
+      const escaped = req.query.domain.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const websites = await Website.find({ domain: { $regex: escaped, $options: 'i' } }).select('_id');
+      if (websites.length > 0) {
+        query.websiteId = { $in: websites.map((w) => w._id) };
       } else {
         // Domain has no records
         return res.status(200).json({

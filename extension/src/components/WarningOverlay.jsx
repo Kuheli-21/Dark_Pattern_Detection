@@ -2,107 +2,86 @@ import React, { useState } from 'react';
 
 /**
  * Isolated Warning Overlay Component mounted inside Shadow DOM
- * 
- * TODO: Transition from binary output string ("dark-pattern") to dynamic multi-class 
- * tags (e.g. "fake-urgency", "forced-continuity", "misdirection", "hidden-costs")
  */
-export const WarningOverlay = ({ snippet, confidence = 0.95, patternType = 'dark-pattern', onDismiss }) => {
+export const WarningOverlay = ({ snippet, confidence = 0.9, patternType = 'Dark Pattern', onDismiss }) => {
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) return null;
 
-  const confidencePct = Math.round(confidence * 100);
-
-  const isHighConfidence = confidence >= 0.85;
-  const rgb = isHighConfidence ? '239, 68, 68' : '245, 158, 11';
-  const glowOpacity = confidence * 0.45;
-  const glowSize = 8 + confidence * 16;
-  const borderOpacity = 0.25 + confidence * 0.45;
-  const titleColor = isHighConfidence ? '#f87171' : '#fb923c';
-
-  const colors = {
-    border: `rgba(${rgb}, ${borderOpacity})`,
-    glow: `0 4px 30px rgba(0, 0, 0, 0.55), 0 0 ${glowSize}px rgba(${rgb}, ${glowOpacity})`,
-    badgeBg: `rgba(${rgb}, 0.15)`,
-    badgeText: isHighConfidence ? '#fca5a5' : '#fdba74',
-    badgeBorder: `rgba(${rgb}, 0.35)`,
-    titleColor,
-    emoji: isHighConfidence ? '🚨' : '⚠️'
-  };
-
-  // Explicit inline styles to ensure 100% isolation from target page stylesheet
-  const containerStyle = {
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    marginTop: '6px',
-    marginBottom: '6px',
-    padding: '10px 14px',
-    background: 'rgba(10, 17, 34, 0.96)',
-    backdropFilter: 'blur(12px)',
-    border: colors.border,
-    borderRadius: '10px',
-    boxShadow: colors.glow,
-    color: '#ffffff',
-    fontSize: '13px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '12px',
-    maxWidth: '100%',
-    zIndex: 999999,
-    transition: 'all 0.4s cubic-bezier(0.22, 1, 0.36, 1)'
-  };
-
-  const badgeStyle = {
-    background: colors.badgeBg,
-    color: colors.badgeText,
-    border: colors.badgeBorder,
-    padding: '2px 8px',
-    borderRadius: '999px',
-    fontSize: '11px',
-    fontWeight: 700,
-    letterSpacing: '0.04em',
-    textTransform: 'uppercase',
-  };
-
-  const buttonStyle = {
-    background: 'rgba(255, 255, 255, 0.1)',
-    border: '1px solid rgba(255, 255, 255, 0.2)',
-    color: '#cbd5e1',
-    padding: '4px 10px',
-    borderRadius: '6px',
-    fontSize: '11px',
-    fontWeight: 600,
-    cursor: 'pointer',
-    transition: 'all 0.4s var(--ease-premium)',
-  };
+  const confidencePct = Math.round((confidence || 0) * 100);
+  const isCritical = confidence >= 0.85;
+  const accentColor = isCritical ? '#e11d48' : '#d97706';
+  const badgeBg = isCritical ? 'rgba(225, 29, 72, 0.14)' : 'rgba(217, 119, 6, 0.14)';
+  const badgeText = isCritical ? '#fda4af' : '#fcd34d';
+  const badgeBorder = isCritical ? 'rgba(225, 29, 72, 0.35)' : 'rgba(217, 119, 6, 0.35)';
 
   return (
-    <div style={containerStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
-        <span style={{ fontSize: '16px' }}>{colors.emoji}</span>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-            <span style={{ fontWeight: 700, color: colors.titleColor }}>DARK PATTERN DETECTED</span>
-            <span style={badgeStyle}>{patternType}</span>
-            <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>({confidencePct}% Confidence)</span>
-          </div>
-          <div style={{ color: '#e2e8f0', fontSize: '12px' }}>
-            Deceptive manipulation snippet: <span style={{ fontStyle: 'italic', color: '#f8fafc' }}>"{snippet}"</span>
-          </div>
+    <div
+      style={{
+        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        margin: '6px 0',
+        padding: '10px 12px',
+        background: '#111827',
+        border: '1px solid rgba(148, 163, 184, 0.22)',
+        borderLeft: `4px solid ${accentColor}`,
+        borderRadius: '10px',
+        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+        color: '#f8fafc',
+        fontSize: '12.5px',
+        lineHeight: 1.4,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '12px',
+        maxWidth: '560px',
+        zIndex: 999999,
+      }}
+    >
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+          <span
+            style={{
+              background: badgeBg,
+              color: badgeText,
+              border: `1px solid ${badgeBorder}`,
+              padding: '2px 8px',
+              borderRadius: '9999px',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              letterSpacing: '0.02em',
+            }}
+          >
+            {patternType || 'Dark Pattern'}
+          </span>
+          <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>
+            {confidencePct}% confidence
+          </span>
+        </div>
+        <div style={{ color: '#e2e8f0', fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          Flagged text: <span style={{ color: '#ffffff', fontStyle: 'italic' }}>"{snippet}"</span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-        <button
-          style={buttonStyle}
-          onClick={() => {
-            setDismissed(true);
-            if (onDismiss) onDismiss();
-          }}
-        >
-          Dismiss
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setDismissed(true);
+          if (onDismiss) onDismiss();
+        }}
+        style={{
+          background: 'rgba(255, 255, 255, 0.08)',
+          border: '1px solid rgba(255, 255, 255, 0.16)',
+          color: '#e2e8f0',
+          padding: '5px 10px',
+          borderRadius: '7px',
+          fontSize: '11px',
+          fontWeight: 600,
+          cursor: 'pointer',
+          flexShrink: 0,
+        }}
+      >
+        Dismiss
+      </button>
     </div>
   );
 };

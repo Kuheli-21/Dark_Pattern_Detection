@@ -1,5 +1,5 @@
 const User = require('../models/User');
-const { signupSchema, loginSchema } = require('../validators/auth.validators');
+const { signupSchema, loginSchema, updateProfileSchema } = require('../validators/auth.validators');
 const {
   signAccessToken,
   signRefreshToken,
@@ -7,6 +7,12 @@ const {
   hashToken,
 } = require('../utils/jwt');
 const env = require('../config/env');
+
+const serializeUser = (user) => ({
+  id: user._id.toString(),
+  email: user.email,
+  name: user.name && user.name.trim() ? user.name.trim() : user.email.split('@')[0],
+});
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -40,6 +46,7 @@ const signup = async (req, res, next) => {
 
     const user = new User({
       email: validated.email,
+      name: validated.name || validated.email.split('@')[0],
       passwordHash: validated.password,
     });
 
@@ -55,10 +62,7 @@ const signup = async (req, res, next) => {
     return res.status(201).json({
       message: 'User registered successfully',
       accessToken,
-      user: {
-        id: user._id.toString(),
-        email: user.email,
-      },
+      user: serializeUser(user),
     });
   } catch (error) {
     return next(error);
@@ -103,10 +107,7 @@ const login = async (req, res, next) => {
 
     return res.status(200).json({
       accessToken,
-      user: {
-        id: user._id.toString(),
-        email: user.email,
-      },
+      user: serializeUser(user),
     });
   } catch (error) {
     return next(error);
@@ -171,6 +172,7 @@ const refresh = async (req, res, next) => {
 
     return res.status(200).json({
       accessToken: newAccessToken,
+      user: serializeUser(user),
     });
   } catch (error) {
     return next(error);
@@ -213,9 +215,39 @@ const logout = async (req, res, next) => {
   }
 };
 
+/**
+ * Update Authenticated User Profile (Display Name)
+ */
+const updateProfile = async (req, res, next) => {
+  try {
+    const validated = updateProfileSchema.parse(req.body);
+
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({
+        error: {
+          message: 'User not found',
+          code: 'NOT_FOUND',
+        },
+      });
+    }
+
+    user.name = validated.name;
+    await user.save();
+
+    return res.status(200).json({
+      message: 'Profile updated successfully',
+      user: serializeUser(user),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   signup,
   login,
   refresh,
   logout,
+  updateProfile,
 };

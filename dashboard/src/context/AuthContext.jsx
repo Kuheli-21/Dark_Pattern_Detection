@@ -1,7 +1,21 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { loginApi, signupApi, logoutApi, refreshTokenApi } from '../api/auth.api';
+import { loginApi, signupApi, logoutApi, refreshTokenApi, updateProfileApi } from '../api/auth.api';
 
 const AuthContext = createContext(null);
+
+const normalizeUser = (rawUser, fallbackEmail = '') => {
+  const email = rawUser?.email || fallbackEmail;
+  const name = rawUser?.name && rawUser.name.trim()
+    ? rawUser.name.trim()
+    : email
+      ? email.split('@')[0]
+      : '';
+  return {
+    ...(rawUser || {}),
+    email,
+    name,
+  };
+};
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
@@ -12,9 +26,12 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const initAuth = async () => {
       try {
-        await refreshTokenApi();
-        const storedUser = localStorage.getItem('user');
-        setUser(storedUser ? JSON.parse(storedUser) : { email: 'user@example.com', name: 'Cyber Analyst' });
+        const data = await refreshTokenApi();
+        const stored = localStorage.getItem('user');
+        const parsedStored = stored ? JSON.parse(stored) : null;
+        const userProfile = normalizeUser(data?.user || parsedStored);
+        localStorage.setItem('user', JSON.stringify(userProfile));
+        setUser(userProfile);
       } catch (err) {
         setUser(null);
         localStorage.removeItem('user');
@@ -38,14 +55,20 @@ export const AuthProvider = ({ children }) => {
     setError(null);
     try {
       const data = await loginApi(email, password);
-      const userProfile = data.user || { email, name: 'Cyber Analyst' };
+      const userProfile = normalizeUser(data.user, email);
       localStorage.setItem('user', JSON.stringify(userProfile));
       setUser(userProfile);
       return data;
     } catch (err) {
-      const msg = err.response?.data?.message || 'Login failed. Please check credentials.';
+      const msg =
+        err.friendlyMessage ||
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Login failed. Please check your credentials.';
       setError(msg);
-      throw new Error(msg);
+      const wrapped = new Error(msg);
+      wrapped.status = err.response?.status;
+      throw wrapped;
     }
   };
 
@@ -53,12 +76,37 @@ export const AuthProvider = ({ children }) => {
     setError(null);
     try {
       const data = await signupApi(email, password);
-      const userProfile = data.user || { email, name: 'Cyber Analyst' };
+      const userProfile = normalizeUser(data.user, email);
       localStorage.setItem('user', JSON.stringify(userProfile));
       setUser(userProfile);
       return data;
     } catch (err) {
-      const msg = err.response?.data?.message || 'Signup failed. Please try again.';
+      const msg =
+        err.friendlyMessage ||
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Signup failed. Please try again.';
+      setError(msg);
+      const wrapped = new Error(msg);
+      wrapped.status = err.response?.status;
+      throw wrapped;
+    }
+  };
+
+  const updateProfile = async (name) => {
+    setError(null);
+    try {
+      const data = await updateProfileApi(name);
+      const updatedProfile = normalizeUser(data.user || { ...user, name }, user?.email);
+      localStorage.setItem('user', JSON.stringify(updatedProfile));
+      setUser(updatedProfile);
+      return updatedProfile;
+    } catch (err) {
+      const msg =
+        err.friendlyMessage ||
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to update profile.';
       setError(msg);
       throw new Error(msg);
     }
@@ -74,7 +122,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, error, login, signup, updateProfile, logout }}>
       {children}
     </AuthContext.Provider>
   );

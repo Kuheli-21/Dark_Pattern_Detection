@@ -8,27 +8,26 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import { getTrends } from '../../api/dashboard.api';
+import { motion } from 'framer-motion';
 import { Calendar } from 'lucide-react';
+import { getTrends } from '../../api/dashboard.api';
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
     return (
       <div
+        className="pg-card"
         style={{
-          background: 'rgba(13, 21, 39, 0.95)',
-          backdropFilter: 'blur(12px)',
-          border: '1px solid rgba(139, 92, 246, 0.4)',
+          padding: '0.7rem 0.95rem',
+          boxShadow: 'var(--shadow-md)',
           borderRadius: '10px',
-          padding: '0.75rem 1rem',
-          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
         }}
       >
-        <p style={{ color: '#94a3b8', fontSize: '0.8rem', marginBottom: '0.25rem' }}>{label}</p>
-        <p style={{ color: '#c4b5fd', fontWeight: 700, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#8b5cf6' }}></span>
-          {payload[0].value} Detections Flagged
-        </p>
+        <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>{label}</div>
+        <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--accent-primary)' }} />
+          {payload[0].value} Flagged Patterns
+        </div>
       </div>
     );
   }
@@ -39,28 +38,36 @@ export const TrendsLineChart = () => {
   const [range, setRange] = useState('7d');
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
+    let mounted = true;
     const fetchTrends = async () => {
       setLoading(true);
+      setError('');
       try {
         const res = await getTrends(range);
-        const mappedData = (res.trends || []).map((item) => ({
-          date: item.date,
-          count: item.darkPatternsDetected || 0,
+        const raw = res.trends || [];
+        const mapped = raw.map((item) => ({
+          date: item.date?.slice(5) || item.date,
+          count: item.darkPatternsDetected ?? 0,
         }));
-        setData(mappedData);
+        if (mounted) setData(mapped);
       } catch (err) {
         console.error('Error fetching trends:', err);
+        if (mounted) setError(err.friendlyMessage || 'Failed to load trends from backend.');
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
     fetchTrends();
+    return () => {
+      mounted = false;
+    };
   }, [range]);
 
   return (
-    <div className="glass-panel" style={{ padding: '1.5rem', width: '100%', position: 'relative' }}>
+    <div className="pg-card" style={{ padding: '1.35rem', width: '100%' }}>
       <div
         style={{
           display: 'flex',
@@ -68,77 +75,120 @@ export const TrendsLineChart = () => {
           justifyContent: 'space-between',
           marginBottom: '1.25rem',
           flexWrap: 'wrap',
-          gap: '1rem',
+          gap: '0.75rem',
         }}
       >
         <div>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Calendar size={20} color="#8b5cf6" />
-            Detection Activity Over Time
+          <h3 style={{ fontSize: '1.05rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Calendar size={18} color="var(--accent-primary)" />
+            Detection Activity
           </h3>
-          <p style={{ fontSize: '0.825rem', color: 'var(--text-secondary)' }}>
-            Real-time flagged dark pattern frequency trajectory
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            Daily dark patterns flagged across scanned pages
           </p>
         </div>
 
-        {/* Range Selector Tabs */}
         <div
           style={{
             display: 'flex',
-            background: 'rgba(7, 10, 19, 0.6)',
+            background: 'var(--bg-surface-muted)',
             padding: '0.25rem',
-            borderRadius: '8px',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            borderRadius: '10px',
+            border: '1px solid var(--border-subtle)',
           }}
         >
-          {['7d', '30d', '90d'].map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              style={{
-                padding: '0.35rem 0.85rem',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                borderRadius: '6px',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                background: range === r ? '#8b5cf6' : 'transparent',
-                color: range === r ? '#ffffff' : 'var(--text-secondary)',
-                boxShadow: range === r ? '0 0 10px rgba(139, 92, 246, 0.5)' : 'none',
-              }}
-            >
-              {r.toUpperCase()}
-            </button>
-          ))}
+          {['7d', '30d', '90d'].map((r) => {
+            const active = range === r;
+            return (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRange(r)}
+                style={{
+                  position: 'relative',
+                  padding: '0.32rem 0.78rem',
+                  fontSize: '0.78rem',
+                  fontWeight: active ? 600 : 500,
+                  borderRadius: '7px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  background: 'transparent',
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
+              >
+                {active && (
+                  <motion.div
+                    layoutId="trend-range-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      borderRadius: '7px',
+                      background: 'var(--bg-surface)',
+                      boxShadow: 'var(--shadow-xs)',
+                      zIndex: 0,
+                    }}
+                  />
+                )}
+                <span style={{ position: 'relative', zIndex: 1 }}>{r.toUpperCase()}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {loading ? (
-        <div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
-          Updating telemetry chart...
+        <div className="pg-skeleton" style={{ height: '270px', width: '100%' }} />
+      ) : error ? (
+        <div
+          style={{
+            height: '270px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--status-danger)',
+            fontSize: '0.88rem',
+            textAlign: 'center',
+            padding: '1rem',
+          }}
+        >
+          {error}
+        </div>
+      ) : data.length === 0 ? (
+        <div
+          style={{
+            height: '270px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--text-muted)',
+            fontSize: '0.9rem',
+          }}
+        >
+          No detection activity recorded in this window yet.
         </div>
       ) : (
-        <div style={{ width: '100%', height: '300px' }}>
+        <div style={{ width: '100%', height: '270px' }}>
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <AreaChart data={data} margin={{ top: 8, right: 10, left: -22, bottom: 0 }}>
               <defs>
-                <linearGradient id="purpleGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.5} />
-                  <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.0} />
+                <linearGradient id="pgAreaFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.32} />
+                  <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255, 255, 255, 0.05)" />
-              <XAxis dataKey="date" stroke="#64748b" fontSize={11} tickLine={false} />
-              <YAxis stroke="#64748b" fontSize={11} tickLine={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+              <XAxis dataKey="date" stroke="var(--chart-axis)" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--chart-axis)" fontSize={11} tickLine={false} axisLine={false} />
               <Tooltip content={<CustomTooltip />} />
               <Area
                 type="monotone"
                 dataKey="count"
-                stroke="#8b5cf6"
-                strokeWidth={3}
+                stroke="#4f46e5"
+                strokeWidth={2.5}
                 fillOpacity={1}
-                fill="url(#purpleGradient)"
+                fill="url(#pgAreaFill)"
+                activeDot={{ r: 5, fill: '#4f46e5', stroke: '#ffffff', strokeWidth: 2 }}
               />
             </AreaChart>
           </ResponsiveContainer>

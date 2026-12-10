@@ -44,14 +44,22 @@ class ModelManager:
             outputs = self.model(**inputs)
             logits = outputs.logits
             probabilities = torch.softmax(logits, dim=-1)
-            confidences, predictions = torch.max(probabilities, dim=-1)
-            
+
+        threshold = settings.confidence_threshold
         results = []
-        for idx, (pred, conf) in enumerate(zip(predictions, confidences)):
-            results.append({
-                "label_id": int(pred.item()),
-                "confidence": float(conf.item())
-            })
+        for idx in range(probabilities.shape[0]):
+            clean_prob = float(probabilities[idx, 0].item())
+            dark_prob = float(probabilities[idx, 1].item())
+            if dark_prob >= threshold:
+                results.append({
+                    "label_id": 1,
+                    "confidence": dark_prob
+                })
+            else:
+                results.append({
+                    "label_id": 0,
+                    "confidence": clean_prob
+                })
         return results
 
 model_manager = ModelManager()

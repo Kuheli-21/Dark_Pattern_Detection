@@ -1,407 +1,423 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ParticleCanvas } from '../components/ParticleCanvas';
+import {
+  Search,
+  ShieldAlert,
+  Globe,
+  TrendingUp,
+  ArrowUpRight,
+  ExternalLink,
+  AlertTriangle,
+  Clock,
+  RefreshCw,
+} from 'lucide-react';
 import { TrendsLineChart } from '../components/Charts/TrendsLineChart';
 import { ScanRatioPieChart } from '../components/Charts/ScanRatioPieChart';
 import { getOverviewStats } from '../api/dashboard.api';
-import {
-  ShieldAlert,
-  Search,
-  CheckCircle,
-  TrendingUp,
-  Globe,
-  ExternalLink,
-  AlertTriangle,
-} from 'lucide-react';
+import { inferCategoryFromText } from '../api/client';
 
-export const Overview = () => {
-  const [stats, setStats] = useState({
-    totalScans: 9840,
-    totalDetections: 2819,
-    totalWebsitesScanned: 10,
-    highRiskWebsites: 0,
-    topPatternTypes: [{ type: 'dark-pattern', count: 2819, percentage: 100 }],
-    recentActivity: [],
-  });
-  const [loading, setLoading] = useState(true);
+function AnimatedNumber({ value }) {
+  const [display, setDisplay] = useState(0);
 
   useEffect(() => {
-    const fetchOverview = async () => {
-      try {
-        const data = await getOverviewStats();
-        if (data && data.summary) {
-          setStats((prev) => ({
-            ...prev,
-            totalScans: data.summary.totalScansPerformed || 0,
-            totalDetections: data.summary.totalDarkPatternsDetected || 0,
-            totalWebsitesScanned: data.summary.totalWebsitesScanned || 0,
-            highRiskWebsites: data.summary.highRiskWebsitesCount || 0,
-            topPatternTypes: data.topPatternTypes || [],
-            recentActivity: (data.recentDetections || []).map((act) => ({
-              id: act._id,
-              domain: act.websiteId?.domain || 'unknown',
-              snippet: act.snippetText || '',
-              confidence: act.confidence,
-              timestamp: act.createdAt,
-              url: act.sourceUrl || '#',
-            })),
-          }));
-        }
-      } catch (err) {
-        console.error('Failed to fetch overview data:', err);
-      } finally {
-        setLoading(false);
-      }
+    const target = Number(value) || 0;
+    if (target === 0) {
+      setDisplay(0);
+      return;
+    }
+    const duration = 500;
+    const startTime = performance.now();
+    let frameId;
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(target * eased));
+      if (progress < 1) frameId = requestAnimationFrame(tick);
     };
 
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [value]);
+
+  return <>{display.toLocaleString()}</>;
+}
+
+export const Overview = () => {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [stats, setStats] = useState({
+    totalScans: 0,
+    totalDetections: 0,
+    totalWebsitesScanned: 0,
+    highRiskWebsites: 0,
+    topPatternTypes: [],
+    recentActivity: [],
+  });
+
+  const fetchOverview = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await getOverviewStats();
+      if (!data) return;
+
+      const summary = data.summary || {};
+      const rawRecent = data.recentDetections || [];
+      setStats({
+        totalScans: summary.totalScansPerformed ?? 0,
+        totalDetections: summary.totalDarkPatternsDetected ?? 0,
+        totalWebsitesScanned: summary.totalWebsitesScanned ?? 0,
+        highRiskWebsites: summary.highRiskWebsitesCount ?? 0,
+        topPatternTypes: data.topPatternTypes || [],
+        recentActivity: rawRecent.map((act) => ({
+          id: act._id || act.id,
+          domain: act.websiteId?.domain || 'unknown',
+          snippet: act.snippetText || '',
+          patternType:
+            act.patternType && act.patternType !== 'dark-pattern'
+              ? act.patternType
+              : inferCategoryFromText(act.snippetText),
+          confidence: Number(act.confidence ?? 0),
+          timestamp: act.createdAt,
+          url: act.sourceUrl || '#',
+        })),
+      });
+    } catch (err) {
+      console.error('Failed to fetch overview data:', err);
+      setError(
+        err.friendlyMessage ||
+          err.response?.data?.error?.message ||
+          'Failed to fetch overview telemetry from backend.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchOverview();
   }, []);
 
-  const cleanScans = Math.max(0, stats.totalScans - stats.totalDetections);
-  const detectionPercentage = ((stats.totalDetections / Math.max(1, stats.totalScans)) * 100).toFixed(1);
-  const topDomain = stats.highRiskWebsites > 0 && stats.recentActivity.length > 0 
-    ? stats.recentActivity[0].domain 
-    : 'None';
+  const detectionRate = ((stats.totalDetections / Math.max(1, stats.totalScans)) * 100).toFixed(1);
+  const maxPatternCount = Math.max(1, ...stats.topPatternTypes.map((p) => p.count || 0));
+
+  const kpis = [
+    {
+      label: 'Total Snippets Scanned',
+      value: stats.totalScans,
+      hint: `${stats.totalWebsitesScanned} unique domains monitored`,
+      icon: Search,
+      color: '#4f46e5',
+    },
+    {
+      label: 'Dark Patterns Flagged',
+      value: stats.totalDetections,
+      hint: `${detectionRate}% manipulation density`,
+      icon: ShieldAlert,
+      color: '#e11d48',
+    },
+    {
+      label: 'Websites Tracked',
+      value: stats.totalWebsitesScanned,
+      hint: `${stats.highRiskWebsites} flagged with active threats`,
+      icon: Globe,
+      color: '#0891b2',
+    },
+    {
+      label: 'High-Risk Domains',
+      value: stats.highRiskWebsites,
+      hint: 'Click to open risk leaderboard',
+      icon: TrendingUp,
+      color: '#d97706',
+      onClick: () => navigate('/website-scores'),
+    },
+  ];
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto', position: 'relative' }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+      style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
     >
-      {/* Hero Constellation Header */}
+      {/* Clean Welcome Strip */}
       <div
-        className="glass-panel"
+        className="pg-card"
         style={{
-          position: 'relative',
-          padding: '3rem 2.5rem',
-          borderRadius: '20px',
-          marginBottom: '2rem',
-          overflow: 'hidden',
-          minHeight: '220px',
+          padding: '1.4rem 1.65rem',
           display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem',
+          background: 'linear-gradient(120deg, var(--bg-surface) 0%, var(--accent-primary-soft) 100%)',
         }}
       >
-        <ParticleCanvas />
-
-        <div style={{ position: 'relative', zIndex: 2, pointerEvents: 'none' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.3rem 0.8rem',
-              background: 'rgba(139, 92, 246, 0.2)',
-              border: '1px solid rgba(139, 92, 246, 0.4)',
-              borderRadius: '9999px',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              color: '#c4b5fd',
-              marginBottom: '0.8rem',
-              textTransform: 'uppercase',
-              letterSpacing: '0.08em',
-            }}
-          >
-            <ShieldAlert size={14} /> LIVE THREAT ENGINE ACTIVE
-          </div>
-
-          <h1 style={{ fontSize: '2.5rem', fontWeight: 900, marginBottom: '0.5rem', lineHeight: 1.1 }}>
-            Cyber Dark Pattern <span className="gradient-text">Intelligence</span>
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', maxWidth: '650px' }}>
-            Real-time automated neural DOM scanning telemetry, deceptive design classification, and target domain risk metrics.
+        <div>
+          <span className="pg-badge pg-badge-accent" style={{ marginBottom: '0.5rem' }}>
+            Live Telemetry Active
+          </span>
+          <h1 style={{ fontSize: '1.45rem', fontWeight: 800 }}>UX Manipulation Overview</h1>
+          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
+            Monitor deceptive UI patterns captured by your extension and live scanner in real time.
           </p>
         </div>
+
+        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <button type="button" onClick={() => navigate('/history')} className="pg-btn pg-btn-secondary">
+            Browse History <ArrowUpRight size={15} />
+          </button>
+          <button type="button" onClick={() => navigate('/website-scores')} className="pg-btn pg-btn-primary">
+            Risk Leaderboard <ArrowUpRight size={15} />
+          </button>
+        </div>
       </div>
 
-      {/* Top Key Metrics Cards */}
-      <motion.div
-        variants={{
-          hidden: { opacity: 0 },
-          show: {
-            opacity: 1,
-            transition: {
-              staggerChildren: 0.08
-            }
-          }
-        }}
-        initial="hidden"
-        animate="show"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: '1.25rem',
-          marginBottom: '2rem',
-        }}
-      >
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100 } }
-          }}
-          whileHover={{ y: -6, scale: 1.02 }}
-          className="glass-card"
-          style={{ 
-            position: 'relative', 
-            overflow: 'hidden',
-            border: '1px solid rgba(139, 92, 246, 0.15)',
-            boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(139, 92, 246, 0.05)'
+      {/* Backend Connection Error Banner */}
+      {error && (
+        <div
+          className="pg-card"
+          style={{
+            padding: '1rem 1.25rem',
+            background: 'var(--status-danger-bg)',
+            borderColor: 'var(--status-danger-border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', marginBottom: '1rem' }}>
-            <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', fontWeight: 600 }}>TOTAL PAGES SCANNED</span>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(6, 182, 212, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Search size={20} color="#06b6d4" />
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--status-danger)', fontSize: '0.9rem', fontWeight: 600 }}>
+            <AlertTriangle size={18} />
+            <span>{error}</span>
           </div>
-          <div 
-            className="gradient-text" 
-            style={{ 
-              fontSize: '2.75rem', 
-              fontWeight: 900, 
-              marginBottom: '0.4rem', 
-              fontFamily: 'var(--font-heading)', 
-              letterSpacing: '-0.03em',
-              display: 'inline-block',
-              background: 'linear-gradient(135deg, var(--accent-gradient-start) 0%, var(--accent-gradient-end) 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
-          >
-            {stats.totalScans.toLocaleString()}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: '#67e8f9' }}>
-            <TrendingUp size={14} />
-            <span>+14.2% increase this week</span>
-          </div>
-        </motion.div>
+          <button type="button" onClick={fetchOverview} className="pg-btn pg-btn-secondary" style={{ padding: '0.45rem 0.85rem', fontSize: '0.82rem' }}>
+            <RefreshCw size={14} /> Retry
+          </button>
+        </div>
+      )}
 
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100 } }
-          }}
-          whileHover={{ y: -6, scale: 1.02 }}
-          className="glass-card"
-          style={{ 
-            border: '1px solid rgba(239, 68, 68, 0.35)', 
-            position: 'relative', 
-            overflow: 'hidden',
-            boxShadow: '0 4px 30px rgba(0, 0, 0, 0.45), 0 0 20px rgba(239, 68, 68, 0.1)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', marginBottom: '1rem' }}>
-            <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', fontWeight: 600 }}>FLAGGED DARK PATTERNS</span>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <AlertTriangle size={20} color="#f87171" />
-            </div>
-          </div>
-          <div 
-            className="gradient-text" 
-            style={{ 
-              fontSize: '2.75rem', 
-              fontWeight: 900, 
-              marginBottom: '0.4rem', 
-              fontFamily: 'var(--font-heading)', 
-              letterSpacing: '-0.03em',
-              display: 'inline-block',
-              background: 'linear-gradient(135deg, var(--accent-danger-start) 0%, var(--accent-danger-end) 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
-          >
-            {stats.totalDetections.toLocaleString()}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: '#fca5a5' }}>
-            <span className="cyber-badge badge-crimson">{detectionPercentage}% Detection Rate</span>
-          </div>
-        </motion.div>
-
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100 } }
-          }}
-          whileHover={{ y: -6, scale: 1.02 }}
-          className="glass-card"
-          style={{ 
-            position: 'relative', 
-            overflow: 'hidden',
-            border: '1px solid rgba(16, 185, 129, 0.2)',
-            boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(16, 185, 129, 0.05)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', marginBottom: '1rem' }}>
-            <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', fontWeight: 600 }}>CLEAN PAGE SCANS</span>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <CheckCircle size={20} color="#10b981" />
-            </div>
-          </div>
-          <div 
-            className="gradient-text" 
-            style={{ 
-              fontSize: '2.75rem', 
-              fontWeight: 900, 
-              marginBottom: '0.4rem', 
-              fontFamily: 'var(--font-heading)', 
-              letterSpacing: '-0.03em',
-              display: 'inline-block',
-              background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
-          >
-            {cleanScans.toLocaleString()}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: '#6ee7b7' }}>
-            <span className="cyber-badge badge-emerald">{(100 - parseFloat(detectionPercentage)).toFixed(1)}% Safe Ratio</span>
-          </div>
-        </motion.div>
-
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100 } }
-          }}
-          whileHover={{ y: -6, scale: 1.02 }}
-          className="glass-card"
-          style={{ 
-            position: 'relative', 
-            overflow: 'hidden',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px rgba(239, 68, 68, 0.05)'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifycontent: 'space-between', marginBottom: '1rem' }}>
-            <span style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', fontWeight: 600 }}>HIGH RISK DOMAINS</span>
-            <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Globe size={20} color="#fca5a5" />
-            </div>
-          </div>
-          <div 
-            className="gradient-text" 
-            style={{ 
-              fontSize: '2.75rem', 
-              fontWeight: 900, 
-              marginBottom: '0.4rem', 
-              fontFamily: 'var(--font-heading)', 
-              letterSpacing: '-0.03em',
-              display: 'inline-block',
-              background: 'linear-gradient(135deg, var(--accent-danger-start) 0%, var(--accent-danger-end) 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
-            }}
-          >
-            {stats.highRiskWebsites} Flagged
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.75rem', color: '#94a3b8' }}>
-            <span>Top target: {topDomain}</span>
-          </div>
-        </motion.div>
-      </motion.div>
-
-      {/* Visualizers Grid */}
+      {/* KPI Row */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))',
-          gap: '1.5rem',
-          marginBottom: '2rem',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: '1rem',
         }}
       >
-        <div style={{ position: 'relative' }}>
-          <div style={{ position: 'absolute', top: '10%', left: '10%', right: '10%', bottom: '10%', background: 'radial-gradient(circle, rgba(124, 58, 237, 0.08) 0%, transparent 70%)', filter: 'blur(40px)', pointerEvents: 'none', zIndex: 0 }} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <TrendsLineChart />
-          </div>
-        </div>
+        {kpis.map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              onClick={kpi.onClick}
+              className={`pg-card ${kpi.onClick ? 'pg-card-interactive' : ''}`}
+              style={{
+                padding: '1.25rem',
+                cursor: kpi.onClick ? 'pointer' : 'default',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.7rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  {kpi.label}
+                </span>
+                <div
+                  style={{
+                    width: '34px',
+                    height: '34px',
+                    borderRadius: '9px',
+                    background: `${kpi.color}18`,
+                    color: kpi.color,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Icon size={17} />
+                </div>
+              </div>
 
-        <div style={{ position: 'relative' }}>
-          <div style={{ position: 'absolute', top: '10%', left: '10%', right: '10%', bottom: '10%', background: 'radial-gradient(circle, rgba(34, 211, 238, 0.08) 0%, transparent 70%)', filter: 'blur(40px)', pointerEvents: 'none', zIndex: 0 }} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <ScanRatioPieChart totalScans={stats.totalScans} totalDetections={stats.totalDetections} />
-          </div>
+              {loading ? (
+                <div className="pg-skeleton" style={{ height: '32px', width: '90px' }} />
+              ) : (
+                <div style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-heading)', lineHeight: 1.1 }}>
+                  <AnimatedNumber value={kpi.value} />
+                </div>
+              )}
+
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{kpi.hint}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Charts Row */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+          gap: '1.25rem',
+        }}
+      >
+        <div style={{ gridColumn: 'span 1' }}>
+          <TrendsLineChart />
+        </div>
+        <div>
+          <ScanRatioPieChart totalScans={stats.totalScans} totalDetections={stats.totalDetections} />
         </div>
       </div>
 
-      {/* Live Recent Threat Telemetry Feed */}
-      <div className="glass-panel" style={{ padding: '1.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-          <div>
-            <h3 style={{ fontSize: '1.15rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <ShieldAlert size={20} color="#f43f5e" />
-              Recent Flagged Threat Feed
-            </h3>
-            <p style={{ fontSize: '0.825rem', color: 'var(--text-secondary)' }}>
-              Live real-time detection telemetry stream from Chrome extension instances
+      {/* Bottom Row: Top Pattern Breakdown + Recent Detections */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+          gap: '1.25rem',
+        }}
+      >
+        {/* Top Pattern Categories */}
+        <div className="pg-card" style={{ padding: '1.35rem' }}>
+          <div style={{ marginBottom: '1rem' }}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>Top Detected Categories</h3>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+              Most frequent deceptive tactics observed
             </p>
           </div>
+
+          {loading ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="pg-skeleton" style={{ height: '32px', width: '100%' }} />
+              ))}
+            </div>
+          ) : stats.topPatternTypes.length === 0 ? (
+            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              No category breakdown available yet.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {stats.topPatternTypes.slice(0, 6).map((item, idx) => {
+                const name = item.patternType || item.type || 'dark-pattern';
+                const pct = Math.round(((item.count || 0) / maxPatternCount) * 100);
+                return (
+                  <div key={name + idx}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginBottom: '0.32rem' }}>
+                      <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                        {(item.count || 0).toLocaleString()}
+                      </span>
+                    </div>
+                    <div style={{ height: '7px', borderRadius: '9999px', background: 'var(--bg-surface-muted)', overflow: 'hidden' }}>
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.5, delay: idx * 0.05 }}
+                        style={{
+                          height: '100%',
+                          borderRadius: '9999px',
+                          background: 'var(--accent-gradient)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {stats.recentActivity && stats.recentActivity.length > 0 ? (
-            stats.recentActivity.map((act) => (
-              <motion.div
-                key={act.id}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '1rem 1.25rem',
-                  background: 'rgba(7, 10, 19, 0.5)',
-                  border: '1px solid rgba(255, 255, 255, 0.07)',
-                  borderRadius: '12px',
-                  gap: '1rem',
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ flex: 1, minWidth: '240px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.3rem' }}>
-                    <span className="cyber-badge badge-crimson">DARK PATTERN</span>
-                    <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>{act.domain}</span>
-                  </div>
-                  <div style={{ fontSize: '0.85rem', color: '#cbd5e1', fontStyle: 'italic' }}>
-                    "{act.snippet}"
-                  </div>
-                </div>
+        {/* Recent Flagged Snippets */}
+        <div className="pg-card" style={{ padding: '1.35rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+            <div>
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <AlertTriangle size={17} color="var(--status-warning)" />
+                Recent Detections
+              </h3>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                Latest flagged copy across monitored sites
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/history')}
+              className="pg-btn pg-btn-ghost"
+              style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', color: 'var(--accent-primary)' }}
+            >
+              View All
+            </button>
+          </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#f43f5e' }}>
-                      {((act.confidence || 0.95) * 100).toFixed(0)}% Confidence
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                      {new Date(act.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          {loading ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {[1, 2, 3, 4].map((i) => (
+                <div key={i} className="pg-skeleton" style={{ height: '58px', width: '100%' }} />
+              ))}
+            </div>
+          ) : stats.recentActivity.length === 0 ? (
+            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+              No detections logged yet. Try scanning a page or snippet!
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {stats.recentActivity.slice(0, 5).map((act) => (
+                <div
+                  key={act.id}
+                  onClick={() => navigate(`/history?domain=${encodeURIComponent(act.domain)}`)}
+                  style={{
+                    padding: '0.8rem 0.95rem',
+                    borderRadius: '11px',
+                    background: 'var(--bg-surface-muted)',
+                    border: '1px solid transparent',
+                    cursor: 'pointer',
+                    transition: 'border-color 0.16s ease, background-color 0.16s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--border-strong)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = 'transparent';
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.3rem' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                      {act.domain} <ExternalLink size={12} color="var(--text-muted)" />
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <span className="pg-badge pg-badge-danger" style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem' }}>
+                        {act.patternType}
+                      </span>
+                      <span style={{ fontSize: '0.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
+                        {Math.round(act.confidence * 100)}%
+                      </span>
                     </div>
                   </div>
-
-                  <a
-                    href={act.url}
-                    target="_blank"
-                    rel="noreferrer"
+                  <p
                     style={{
-                      padding: '0.5rem',
-                      borderRadius: '8px',
-                      background: 'rgba(139, 92, 246, 0.15)',
-                      color: '#c4b5fd',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
+                      fontSize: '0.82rem',
+                      color: 'var(--text-secondary)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
                     }}
                   >
-                    <ExternalLink size={16} />
-                  </a>
+                    "{act.snippet}"
+                  </p>
+                  {act.timestamp && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                      <Clock size={11} />
+                      {new Date(act.timestamp).toLocaleDateString()}
+                    </div>
+                  )}
                 </div>
-              </motion.div>
-            ))
-          ) : (
-            <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-              No recent detection telemetry stream recorded.
+              ))}
             </div>
           )}
         </div>

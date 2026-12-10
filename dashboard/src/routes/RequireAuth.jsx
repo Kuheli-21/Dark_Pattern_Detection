@@ -16,14 +16,26 @@ export const RequireAuth = ({ children }) => {
           alignItems: 'center',
           justifyContent: 'center',
           minHeight: '100vh',
-          background: '#070a13',
-          color: '#8b5cf6',
+          background: 'var(--bg-canvas)',
+          color: 'var(--text-secondary)',
+          gap: '0.85rem',
         }}
       >
-        <Shield size={48} className="pulse-glow" style={{ marginBottom: '1rem' }} />
-        <div style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', letterSpacing: '0.05em' }}>
-          VERIFYING NEURAL SECURITY SESSION...
+        <div
+          style={{
+            width: '44px',
+            height: '44px',
+            borderRadius: '12px',
+            background: 'var(--accent-primary-soft)',
+            color: 'var(--accent-primary)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Shield size={22} />
         </div>
+        <div style={{ fontSize: '0.92rem', fontWeight: 600 }}>Loading workspace...</div>
       </div>
     );
   }
