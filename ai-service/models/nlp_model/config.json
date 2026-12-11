@@ -1,5 +1,5 @@
 {
-  "_name_or_path": "F:\\Dark_Pattern\\Dark_Pattern_Detection\\ai-service\\models\\nlp_model_orig_backup",
+  "_name_or_path": "F:\\Dark_Pattern\\Dark_Pattern_Detection\\ai-service\\models\\nlp_model",
   "activation": "gelu",
   "architectures": [
     "DistilBertForSequenceClassification"

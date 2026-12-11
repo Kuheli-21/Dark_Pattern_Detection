@@ -65,6 +65,10 @@ def test_predict_real_world_calibration(client):
             "Updated 2 hours ago",
             "Copyright 2026 All rights reserved",
             "OTP has been sent on registered mobile number XXXXXX7335 along with OTP-ID : 6678",
+            "40% - 70% off",
+            "₹1,499.00",
+            "10 days Returnable",
+            "Customers who viewed this item also viewed",
         ]
     }
     response = client.post("/predict", json=payload)
@@ -72,8 +76,6 @@ def test_predict_real_world_calibration(client):
     results = response.json()["results"]
     assert results[0]["isDarkPattern"] is True
     assert results[1]["isDarkPattern"] is True
-    assert results[2]["isDarkPattern"] is False
-    assert results[3]["isDarkPattern"] is False
-    assert results[4]["isDarkPattern"] is False
-    assert results[5]["isDarkPattern"] is False
+    for clean_res in results[2:]:
+        assert clean_res["isDarkPattern"] is False
 
