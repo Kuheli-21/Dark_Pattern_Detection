@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles, ShieldAlert, ShieldCheck, Loader2, ArrowRight, RotateCcw } from 'lucide-react';
 import { scanSnippets } from '../api/dashboard.api';
@@ -7,20 +7,20 @@ import { inferCategoryFromText } from '../api/client';
 const SAMPLE_SNIPPETS = [
   {
     label: 'Scarcity',
-    text: 'Hurry! Only 2 rooms left at this price — 19 people looking right now!',
+    text: 'Hurry! Only 2 rooms left at this price — 19 people looking right now!'
   },
   {
     label: 'Confirmshaming',
-    text: "No thanks, I prefer paying full price and missing out on savings.",
+    text: 'No thanks, I prefer paying full price and missing out on savings.'
   },
   {
     label: 'Hidden Cost',
-    text: 'Mandatory $14.99 convenience & processing fee added at checkout step 4.',
+    text: 'Mandatory $14.99 convenience & processing fee added at checkout step 4.'
   },
   {
     label: 'Clean UI',
-    text: 'Free standard shipping on orders over $35. Cancel or modify anytime in settings.',
-  },
+    text: 'Free standard shipping on orders over $35. Cancel or modify anytime in settings.'
+  }
 ];
 
 const CATEGORY_TIPS = {
@@ -30,22 +30,30 @@ const CATEGORY_TIPS = {
   'Hidden Costs': 'Surprises users with extra fees late in checkout after commitment.',
   'Fake Social Proof': 'Shows unverified activity counts to manufacture FOMO.',
   Preselection: 'Pre-ticks paid add-ons or subscriptions hoping you miss them.',
-  'Forced Continuity': 'Auto-renews free trials into paid plans with friction to cancel.',
+  'Subscription Trap': 'Auto-renews free trials into paid plans with friction to cancel.',
   Obstruction: 'Makes opting out or canceling deliberately harder than signing up.',
   'Sneak into Basket': 'Adds extra items or warranties to your cart without explicit consent.',
-  Misdirection: 'Uses deceptive wording or visual tricks to steer attention away.',
+  'Bait and Switch': 'Advertises one outcome while delivering a different charged action.',
+  Nagging: 'Repeatedly interrupts the user flow to force an unwanted opt-in.',
+  'Forced Action': 'Requires unrelated personal data or steps before completing a simple task.'
 };
 
-export const LiveScannerWidget = ({ compact = false }) => {
-  const [text, setText] = useState(SAMPLE_SNIPPETS[0].text);
+export const LiveScannerWidget = ({ compact = false, initialText = '' }) => {
+  const [text, setText] = useState(initialText || SAMPLE_SNIPPETS[0].text);
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (initialText) {
+      setText(initialText);
+    }
+  }, [initialText]);
+
   const handleAnalyze = async (inputOverride) => {
     const targetText = typeof inputOverride === 'string' ? inputOverride : text;
     if (!targetText.trim()) {
-      setError('Enter any UI button label, banner, or checkout text to analyze.');
+      setError('Enter any button label, popup, or checkout text to check.');
       return;
     }
     setError('');
@@ -64,7 +72,7 @@ export const LiveScannerWidget = ({ compact = false }) => {
           isDarkPattern: Boolean(first.isDarkPattern),
           confidence: Number(first.confidence ?? 0),
           category,
-          snippet: first.snippet || targetText.trim(),
+          snippet: first.snippet || targetText.trim()
         });
       }
     } catch (err) {
@@ -72,7 +80,7 @@ export const LiveScannerWidget = ({ compact = false }) => {
       setError(
         err.friendlyMessage ||
           err.response?.data?.error?.message ||
-          'Backend or AI service is unavailable. Start backend (:5000) and AI service (:8000) to run live classification.'
+          'Could not connect right now. Make sure the PatternGuard service is running.'
       );
     } finally {
       setScanning(false);
@@ -90,10 +98,10 @@ export const LiveScannerWidget = ({ compact = false }) => {
     <div
       className="pg-card"
       style={{
-        padding: compact ? '1.25rem' : '1.5rem',
+        padding: compact ? '1.25rem' : '1.45rem',
         boxShadow: 'var(--shadow-lg)',
         position: 'relative',
-        overflow: 'hidden',
+        overflow: 'hidden'
       }}
     >
       {/* Top Header */}
@@ -102,8 +110,9 @@ export const LiveScannerWidget = ({ compact = false }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          marginBottom: '1rem',
           gap: '0.75rem',
+          marginBottom: '1rem',
+          flexWrap: 'wrap'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
@@ -111,173 +120,161 @@ export const LiveScannerWidget = ({ compact = false }) => {
             style={{
               width: '32px',
               height: '32px',
-              borderRadius: '9px',
+              borderRadius: '8px',
               background: 'var(--accent-primary-soft)',
-              color: 'var(--accent-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              border: '1px solid var(--status-warning-border)',
+              display: 'grid',
+              placeItems: 'center',
+              color: 'var(--accent-primary)'
             }}
           >
             <Sparkles size={16} />
           </div>
           <div>
-            <div style={{ fontWeight: 700, fontSize: '0.95rem', fontFamily: 'var(--font-heading)' }}>
-              Live AI Pattern Tester
+            <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-primary)' }}>
+              Live Text Checker
             </div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              Test any website copy with our DistilBERT detector
+            <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+              Instant Check • Skips Normal Prices
             </div>
           </div>
         </div>
-        {result && (
+
+        <span className="pg-badge pg-badge-accent">LIVE CHECK</span>
+      </div>
+
+      {/* Preset Chips */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.8rem' }}>
+        {SAMPLE_SNIPPETS.map((sample) => (
           <button
+            key={sample.label}
             type="button"
-            onClick={() => {
-              setText('');
-              setResult(null);
+            onClick={() => handlePresetClick(sample.text)}
+            className="pg-btn pg-btn-secondary"
+            style={{
+              padding: '0.28rem 0.65rem',
+              fontSize: '0.74rem',
+              borderRadius: '7px'
             }}
-            className="pg-btn pg-btn-ghost"
-            style={{ padding: '0.35rem 0.6rem', fontSize: '0.78rem' }}
           >
-            <RotateCcw size={13} /> Clear
+            {sample.label}
           </button>
-        )}
+        ))}
       </div>
 
-      {/* Quick Presets */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.85rem' }}>
-        {SAMPLE_SNIPPETS.map((sample) => {
-          const isSelected = text === sample.text;
-          return (
-            <button
-              key={sample.label}
-              type="button"
-              onClick={() => handlePresetClick(sample.text)}
-              style={{
-                padding: '0.3rem 0.7rem',
-                borderRadius: '9999px',
-                fontSize: '0.76rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                border: isSelected ? '1px solid var(--accent-primary)' : '1px solid var(--border-subtle)',
-                background: isSelected ? 'var(--accent-primary-soft)' : 'var(--bg-surface-muted)',
-                color: isSelected ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              {sample.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Textarea Input */}
+      {/* Input Textarea */}
       <textarea
+        rows={3}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        rows={3}
-        placeholder="Paste a popup message, checkout notice, or button text..."
+        placeholder="Paste a cookie banner, checkout button label, or countdown prompt..."
         className="pg-input"
-        style={{
-          resize: 'vertical',
-          minHeight: '84px',
-          fontFamily: 'var(--font-body)',
-          lineHeight: 1.5,
-          marginBottom: '0.85rem',
-        }}
+        style={{ resize: 'vertical', lineHeight: 1.5, marginBottom: '0.85rem' }}
       />
 
+      {/* Action Row */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}>
+        <button
+          type="button"
+          onClick={() => {
+            setText('');
+            setResult(null);
+            setError('');
+          }}
+          className="pg-btn pg-btn-ghost"
+          style={{ padding: '0.45rem 0.7rem', fontSize: '0.8rem' }}
+        >
+          <RotateCcw size={14} /> Clear
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleAnalyze()}
+          disabled={scanning}
+          className="pg-btn pg-btn-ink"
+          style={{ padding: '0.58rem 1.15rem', fontSize: '0.85rem' }}
+        >
+          {scanning ? <Loader2 size={16} className="pg-spin" /> : <Sparkles size={15} />}
+          {scanning ? 'Checking...' : 'Check Text'}
+          {!scanning && <ArrowRight size={15} />}
+        </button>
+      </div>
+
       {error && (
-        <p style={{ color: 'var(--status-danger)', fontSize: '0.8rem', marginBottom: '0.75rem' }}>{error}</p>
+        <div
+          style={{
+            marginTop: '0.85rem',
+            padding: '0.68rem 0.85rem',
+            borderRadius: '8px',
+            background: 'var(--status-danger-bg)',
+            border: '1px solid var(--status-danger-border)',
+            color: 'var(--status-danger)',
+            fontSize: '0.81rem'
+          }}
+        >
+          {error}
+        </div>
       )}
 
-      {/* Action Button */}
-      <button
-        type="button"
-        onClick={() => handleAnalyze()}
-        disabled={scanning}
-        className="pg-btn pg-btn-primary"
-        style={{ width: '100%', padding: '0.75rem 1.25rem' }}
-      >
-        {scanning ? (
-          <>
-            <Loader2 size={17} style={{ animation: 'spin 0.9s linear infinite' }} />
-            Analyzing Snippet...
-          </>
-        ) : (
-          <>
-            Analyze Copy <ArrowRight size={16} />
-          </>
-        )}
-      </button>
-
-      {/* Result Area */}
+      {/* Verdict Card */}
       <AnimatePresence mode="wait">
-        {result && (
+        {result && !scanning && (
           <motion.div
-            key={result.snippet + result.isDarkPattern}
-            initial={{ opacity: 0, y: 8 }}
+            key={result.snippet + String(result.confidence)}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
             style={{
               marginTop: '1rem',
-              padding: '1rem',
-              borderRadius: '12px',
+              padding: '0.95rem 1rem',
+              borderRadius: '10px',
               background: result.isDarkPattern ? 'var(--status-danger-bg)' : 'var(--status-success-bg)',
-              border: `1px solid ${result.isDarkPattern ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`,
+              border: `1px solid ${result.isDarkPattern ? 'var(--status-danger-border)' : 'var(--status-success-border)'}`
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 {result.isDarkPattern ? (
-                  <ShieldAlert size={18} color="var(--status-danger)" />
+                  <ShieldAlert size={18} style={{ color: 'var(--status-danger)' }} />
                 ) : (
-                  <ShieldCheck size={18} color="var(--status-success)" />
+                  <ShieldCheck size={18} style={{ color: 'var(--status-success)' }} />
                 )}
-                <span
-                  style={{
-                    fontWeight: 700,
-                    fontSize: '0.92rem',
-                    color: result.isDarkPattern ? 'var(--status-danger)' : 'var(--status-success)',
-                  }}
-                >
-                  {result.isDarkPattern ? 'Dark Pattern Detected' : 'Clean & Ethical Copy'}
+                <span style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--text-primary)' }}>
+                  {result.isDarkPattern ? `Misleading Trick: ${result.category}` : 'Fair & Transparent Text'}
                 </span>
               </div>
 
-              {result.category && (
-                <span className="pg-badge pg-badge-danger">{result.category}</span>
-              )}
+              <span className={`pg-badge ${result.isDarkPattern ? 'pg-badge-danger' : 'pg-badge-success'}`}>
+                {confidencePct}% CONFIDENCE
+              </span>
             </div>
 
-            {/* Confidence Progress */}
-            <div style={{ marginBottom: '0.65rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '0.3rem', color: 'var(--text-secondary)' }}>
-                <span>Model Confidence</span>
-                <span style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>
-                  {confidencePct}%
-                </span>
-              </div>
-              <div style={{ height: '6px', borderRadius: '9999px', background: 'rgba(148, 163, 184, 0.22)', overflow: 'hidden' }}>
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${confidencePct}%` }}
-                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                  style={{
-                    height: '100%',
-                    borderRadius: '9999px',
-                    background: result.isDarkPattern ? 'var(--status-danger)' : 'var(--status-success)',
-                  }}
-                />
-              </div>
+            {/* Monospace Confidence Bar */}
+            <div
+              style={{
+                height: '6px',
+                borderRadius: '999px',
+                background: 'rgba(17, 19, 24, 0.1)',
+                overflow: 'hidden',
+                margin: '0.65rem 0'
+              }}
+            >
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${Math.max(4, confidencePct)}%` }}
+                transition={{ duration: 0.35 }}
+                style={{
+                  height: '100%',
+                  background: result.isDarkPattern ? 'var(--status-danger)' : 'var(--status-success)'
+                }}
+              />
             </div>
 
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {result.isDarkPattern
-                ? CATEGORY_TIPS[result.category] || 'This snippet uses persuasive framing engineered to nudge user behavior.'
-                : 'No manipulative urgency, guilt-tripping, or hidden cost phrasing was detected in this snippet.'}
+                ? CATEGORY_TIPS[result.category] || 'This wording appears designed to steer or pressure your choice.'
+                : 'No pressure tactics, hidden fees, or guilt-tripping language were found.'}
             </p>
           </motion.div>
         )}

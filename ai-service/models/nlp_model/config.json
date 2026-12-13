@@ -1,5 +1,5 @@
 {
-  "_name_or_path": "F:\\Dark_Pattern\\Dark_Pattern_Detection\\ai-service\\models\\nlp_model",
+  "_name_or_path": "C:\\Users\\PRIYANSHU\\.gemini\\antigravity\\brain\\37cf7b90-4fd2-4453-9062-f59f4479095e\\scratch\\nlp_model_premerge_backup",
   "activation": "gelu",
   "architectures": [
     "DistilBertForSequenceClassification"

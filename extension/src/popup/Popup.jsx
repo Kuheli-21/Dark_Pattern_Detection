@@ -1,492 +1,348 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Shield,
   ShieldAlert,
-  CheckCircle2,
-  ExternalLink,
+  ShieldCheck,
   RefreshCw,
-  AlertTriangle,
+  ExternalLink,
   Sun,
   Moon,
-  Copy,
-  Check,
-  PauseCircle,
   Globe,
+  CheckCircle2,
+  Copy,
+  Check
 } from 'lucide-react';
+import './Popup.css';
 
 const DASHBOARD_URL = 'http://localhost:5173/overview';
 
-const getHostnameFromUrl = (url) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return '';
-  }
-};
-
-const isRestrictedBrowserPage = (url = '') => {
-  return (
-    !url ||
-    url.startsWith('chrome://') ||
-    url.startsWith('edge://') ||
-    url.startsWith('about:') ||
-    url.startsWith('chrome-extension://') ||
-    url.startsWith('moz-extension://') ||
-    url.includes('localhost:5173') ||
-    url.includes('127.0.0.1:5173')
-  );
-};
+function getRiskClass(score) {
+  if (score >= 70) return 'high';
+  if (score >= 35) return 'medium';
+  return 'low';
+}
 
 export default function Popup() {
   const [theme, setTheme] = useState('light');
-  const [scannerEnabled, setScannerEnabled] = useState(true);
+  const [enabled, setEnabled] = useState(true);
   const [activeTab, setActiveTab] = useState(null);
-  const [scanData, setScanData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [rescanning, setRescanning] = useState(false);
-  const [copiedIdx, setCopiedIdx] = useState(null);
-  const autoScannedTabRef = useRef(null);
+  const [tabScan, setTabScan] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [copiedIdx, setCopiedIdx] = useState(-1);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-ext-theme', theme);
   }, [theme]);
 
-  const runDirectTabScan = useCallback((tab) => {
-    if (!tab?.id || isRestrictedBrowserPage(tab.url)) return;
-    setRescanning(true);
+  const loadState = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      setActiveTab(tab || null);
 
-    const tabId = tab.id;
-    const extractAndScan = () => {
-      chrome.tabs.sendMessage(tabId, { action: 'EXTRACT_SNIPPETS' }, (extractRes) => {
-        if (chrome.runtime.lastError || !extractRes?.success) {
-          // Content script wasn't injected yet on this tab — inject it and retry
-          if (chrome.scripting) {
-            chrome.scripting.executeScript(
-              { target: { tabId }, files: ['content-script.js'] },
-              () => {
-                if (chrome.runtime.lastError) {
-                  setRescanning(false);
-                  return;
-                }
-                setTimeout(() => {
-                  chrome.tabs.sendMessage(tabId, { action: 'EXTRACT_SNIPPETS' }, (retryRes) => {
-                    if (chrome.runtime.lastError || !retryRes?.success) {
-                      setRescanning(false);
-                      return;
-                    }
-                    dispatchScanToBackground(tabId, retryRes);
-                  });
-                }, 150);
-              }
-            );
-          } else {
-            setRescanning(false);
-          }
-          return;
-        }
-        dispatchScanToBackground(tabId, extractRes);
-      });
-    };
+      const storage = await chrome.storage.local.get(['extTheme', 'scannerEnabled', 'scansByTab']);
+      if (storage.extTheme === 'dark' || storage.extTheme === 'light') {
+        setTheme(storage.extTheme);
+      }
+      if (typeof storage.scannerEnabled === 'boolean') {
+        setEnabled(storage.scannerEnabled);
+      }
 
-    const dispatchScanToBackground = (id, extractRes) => {
-      chrome.runtime.sendMessage(
-        {
-          action: 'SCAN_TEXT',
-          tabId: id,
-          url: extractRes.url || tab.url,
-          domain: extractRes.domain || getHostnameFromUrl(tab.url),
-          textSnippets: extractRes.textSnippets || [],
-          incremental: false,
-        },
-        (scanRes) => {
-          if (scanRes?.success && scanRes.data) {
-            setScanData(scanRes.data);
-            chrome.tabs.sendMessage(
-              id,
-              { action: 'APPLY_SCAN_RESULTS', results: scanRes.data.results },
-              () => {
-                void chrome.runtime.lastError;
-              }
-            );
-          } else if (scanRes?.error) {
-            setScanData({
-              tabId: id,
-              url: extractRes.url || tab.url,
-              domain: extractRes.domain || getHostnameFromUrl(tab.url),
-              results: [],
-              error: scanRes.error,
-              timestamp: Date.now(),
-            });
-          }
-          setRescanning(false);
-        }
-      );
-    };
-
-    extractAndScan();
-  }, []);
-
-  const loadActiveTabState = useCallback(() => {
-    if (typeof chrome === 'undefined' || !chrome.tabs || !chrome.storage) {
-      setLoading(false);
-      return;
-    }
-
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      const tab = tabs?.[0] || null;
-      setActiveTab(tab);
-
-      chrome.storage.local.get(['scansByTab', 'scannerEnabled', 'extTheme'], (res) => {
-        if (res.extTheme === 'dark' || res.extTheme === 'light') {
-          setTheme(res.extTheme);
-        }
-        const isEnabled = res.scannerEnabled !== undefined ? res.scannerEnabled : true;
-        setScannerEnabled(isEnabled);
-
-        const tabId = tab?.id;
-        const tabScan = tabId && res.scansByTab ? res.scansByTab[tabId] : null;
-        const currentDomain = getHostnameFromUrl(tab?.url);
-
-        if (tabScan && tab?.url && (tabScan.url === tab.url || tabScan.domain === currentDomain)) {
-          setScanData(tabScan);
-          setLoading(false);
-        } else {
-          setScanData(null);
-          setLoading(false);
-          // Auto-scan the active tab if it hasn't been scanned yet and scanner is enabled
-          if (tabId && isEnabled && !isRestrictedBrowserPage(tab?.url) && autoScannedTabRef.current !== tabId) {
-            autoScannedTabRef.current = tabId;
-            runDirectTabScan(tab);
-          }
-        }
-      });
-    });
-  }, [runDirectTabScan]);
-
-  useEffect(() => {
-    loadActiveTabState();
-
-    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
-      const onStorageChange = (changes, area) => {
-        if (area === 'local' && changes.scansByTab) {
-          loadActiveTabState();
-        }
-      };
-      chrome.storage.onChanged.addListener(onStorageChange);
-      return () => chrome.storage.onChanged.removeListener(onStorageChange);
-    }
-  }, [loadActiveTabState]);
-
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.set({ extTheme: next });
+      if (tab?.id && storage.scansByTab?.[tab.id]) {
+        const stored = storage.scansByTab[tab.id];
+        setTabScan(stored);
+        if (stored.error) setErrorMsg(stored.error);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to inspect active browser tab.');
     }
   };
 
-  const handleToggleScanner = (checked) => {
-    setScannerEnabled(checked);
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      chrome.storage.local.set({ scannerEnabled: checked });
-      if (activeTab?.id) {
-        if (!checked) {
-          chrome.action?.setBadgeText({ text: 'OFF', tabId: activeTab.id });
-          chrome.action?.setBadgeBackgroundColor({ color: '#64748b', tabId: activeTab.id });
-          chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }, () => {
-            void chrome.runtime.lastError;
-          });
-        } else {
-          runDirectTabScan(activeTab);
+  useEffect(() => {
+    loadState();
+
+    const onChanged = (changes, area) => {
+      if (area !== 'local') return;
+      if (changes.scannerEnabled) {
+        setEnabled(Boolean(changes.scannerEnabled.newValue));
+      }
+      if (changes.scansByTab && activeTab?.id) {
+        const updated = changes.scansByTab.newValue?.[activeTab.id];
+        if (updated) {
+          setTabScan(updated);
+          setErrorMsg(updated.error || '');
         }
+      }
+    };
+
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, [activeTab?.id]);
+
+  const toggleTheme = async () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    await chrome.storage.local.set({ extTheme: next });
+  };
+
+  const toggleScanner = async () => {
+    const next = !enabled;
+    setEnabled(next);
+    await chrome.storage.local.set({ scannerEnabled: next });
+    if (activeTab?.id) {
+      if (!next) {
+        chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
+      } else if (Array.isArray(tabScan?.results) && tabScan.results.length > 0) {
+        chrome.tabs
+          .sendMessage(activeTab.id, { action: 'APPLY_SCAN_RESULTS', results: tabScan.results })
+          .catch(() => {});
+      } else {
+        handleRescan();
       }
     }
   };
 
-  const handleRescan = () => {
-    if (activeTab) {
-      runDirectTabScan(activeTab);
+  const handleRescan = async () => {
+    if (!activeTab?.id) return;
+    setScanning(true);
+    setErrorMsg('');
+    setSelectedCategory('ALL');
+
+    try {
+      const extractRes = await chrome.tabs.sendMessage(activeTab.id, { action: 'EXTRACT_SNIPPETS' });
+      const snippets = extractRes?.textSnippets || extractRes?.snippets || [];
+      const extractedOk = extractRes?.success ?? extractRes?.ok ?? snippets.length > 0;
+
+      if (!extractedOk || !Array.isArray(snippets) || snippets.length === 0) {
+        setErrorMsg('No checkable text was found on this page.');
+        setScanning(false);
+        return;
+      }
+
+      const scanRes = await chrome.runtime.sendMessage({
+        action: 'SCAN_TEXT',
+        tabId: activeTab.id,
+        url: extractRes.url || activeTab.url,
+        domain: extractRes.domain,
+        textSnippets: snippets,
+        incremental: false
+      });
+
+      const ok = scanRes?.success ?? scanRes?.ok;
+      const record = scanRes?.data || scanRes;
+
+      if (!ok || !record) {
+        setErrorMsg(scanRes?.error || 'Could not scan right now. Please make sure PatternGuard is running.');
+      } else {
+        setTabScan(record);
+        setErrorMsg('');
+        if (enabled && Array.isArray(record.results)) {
+          chrome.tabs
+            .sendMessage(activeTab.id, { action: 'APPLY_SCAN_RESULTS', results: record.results })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      setErrorMsg('Unable to scan this tab. Try refreshing the webpage first.');
+    } finally {
+      setScanning(false);
     }
   };
 
-  const openDashboard = () => {
-    if (typeof chrome !== 'undefined' && chrome.tabs) {
-      chrome.tabs.create({ url: DASHBOARD_URL });
-    } else {
-      window.open(DASHBOARD_URL, '_blank');
+  const flaggedResults = useMemo(
+    () => (tabScan?.results || []).filter((r) => r.isDarkPattern),
+    [tabScan]
+  );
+
+  const categories = useMemo(() => {
+    const set = new Set();
+    flaggedResults.forEach((r) => {
+      if (r.patternType && r.patternType !== 'dark-pattern') {
+        set.add(r.patternType);
+      } else {
+        set.add('Flagged Pattern');
+      }
+    });
+    return Array.from(set);
+  }, [flaggedResults]);
+
+  const visibleFlagged = useMemo(() => {
+    if (selectedCategory === 'ALL') return flaggedResults;
+    return flaggedResults.filter((r) => {
+      const cat = r.patternType && r.patternType !== 'dark-pattern' ? r.patternType : 'Flagged Pattern';
+      return cat === selectedCategory;
+    });
+  }, [flaggedResults, selectedCategory]);
+
+  const domainName = (() => {
+    if (tabScan?.domain) return tabScan.domain;
+    try {
+      return activeTab?.url ? new URL(activeTab.url).hostname : 'No active domain';
+    } catch {
+      return 'Browser Tab';
+    }
+  })();
+
+  const riskScore = Math.round(tabScan?.websiteRiskScore ?? 0);
+  const riskLevel = getRiskClass(riskScore);
+  const scannedCount = tabScan?.scannedCount ?? 0;
+  const flaggedCount = tabScan?.flaggedCount ?? flaggedResults.length;
+
+  const handleCopy = async (idx, text) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(-1), 1300);
+    } catch {
+      // ignore
     }
   };
-
-  const handleCopySnippet = (idx, text) => {
-    navigator.clipboard?.writeText(text);
-    setCopiedIdx(idx);
-    setTimeout(() => setCopiedIdx(null), 1400);
-  };
-
-  const activeUrl = activeTab?.url || '';
-  const restricted = isRestrictedBrowserPage(activeUrl);
-  const displayDomain = getHostnameFromUrl(activeUrl) || scanData?.domain || 'Active Tab';
-
-  const flaggedItems = (scanData?.results || []).filter((r) => r.isDarkPattern);
-  const hasError = Boolean(scanData?.error);
-  const riskScore = Number(scanData?.websiteRiskScore ?? 0);
-
-  const getRiskMeta = (score) => {
-    if (score >= 75) return { label: 'Critical Risk', color: 'var(--ext-danger)', bg: 'var(--ext-danger-bg)', border: 'var(--ext-danger-border)' };
-    if (score >= 45) return { label: 'Moderate Risk', color: 'var(--ext-warning)', bg: 'var(--ext-warning-bg)', border: 'var(--ext-warning-border)' };
-    return { label: 'Low Risk', color: 'var(--ext-success)', bg: 'var(--ext-success-bg)', border: 'var(--ext-success-border)' };
-  };
-  const riskMeta = getRiskMeta(riskScore);
 
   return (
     <div className="ext-root">
       {/* Header */}
       <header className="ext-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '9px',
-              background: 'var(--ext-gradient)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
-              flexShrink: 0,
-            }}
-          >
-            <Shield size={17} />
+        <div className="ext-brand">
+          <div className="ext-logo-box">
+            <ShieldAlert size={17} strokeWidth={2.2} />
           </div>
           <div>
-            <div style={{ fontFamily: 'Plus Jakarta Sans, sans-serif', fontWeight: 800, fontSize: '0.94rem', lineHeight: 1.15 }}>
-              PatternGuard
-            </div>
-            <div style={{ fontSize: '0.68rem', color: 'var(--ext-text-muted)', fontWeight: 500 }}>
-              {scannerEnabled ? 'Live Page Protection On' : 'Scanner Paused'}
+            <div className="ext-title">PatternGuard</div>
+            <div className="ext-mono ext-subtitle">
+              {enabled ? 'PROTECTION ON' : 'PROTECTION PAUSED'}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+        <div className="ext-controls">
           <button
             type="button"
+            className="ext-icon-btn"
             onClick={toggleTheme}
-            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-            className="ext-btn ext-btn-secondary"
-            style={{ padding: '0.38rem', borderRadius: '8px' }}
+            title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            aria-label="Toggle theme"
           >
-            {theme === 'dark' ? <Sun size={15} color="#fbbf24" /> : <Moon size={15} color="#4f46e5" />}
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
 
-          <label className="ext-switch" title={scannerEnabled ? 'Disable page scanner' : 'Enable page scanner'}>
-            <input
-              type="checkbox"
-              checked={scannerEnabled}
-              onChange={(e) => handleToggleScanner(e.target.checked)}
-            />
-            <span className="ext-slider" />
-          </label>
+          <button
+            type="button"
+            className={`ext-switch ${enabled ? 'active' : ''}`}
+            onClick={toggleScanner}
+            title={enabled ? 'Pause live overlays' : 'Enable live overlays'}
+            aria-label="Toggle live protection"
+          >
+            <span className="ext-switch-knob" />
+          </button>
         </div>
       </header>
 
-      {/* Body */}
+      {/* Main Content */}
       <main className="ext-body">
-        {/* Domain & Score Card */}
-        <div className="ext-card">
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.75rem' }}>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '0.66rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ext-text-muted)' }}>
-                Current Tab
-              </div>
-              <div
-                style={{
-                  fontFamily: 'Plus Jakarta Sans, sans-serif',
-                  fontWeight: 700,
-                  fontSize: '0.98rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                  marginTop: '0.12rem',
-                }}
-              >
-                <Globe size={14} color="var(--ext-accent)" style={{ flexShrink: 0 }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayDomain}</span>
-              </div>
+        {/* Domain & Risk Summary Card */}
+        <section className="ext-card">
+          <div className="ext-domain-row">
+            <div className="ext-domain-name">
+              <Globe size={14} style={{ color: 'var(--ext-accent)', flexShrink: 0 }} />
+              <span className="ext-mono">{domainName}</span>
             </div>
-
-            {!restricted && scanData && !hasError && !rescanning && (
-              <span
-                className="ext-badge"
-                style={{
-                  color: riskMeta.color,
-                  background: riskMeta.bg,
-                  borderColor: riskMeta.border,
-                  flexShrink: 0,
-                }}
-              >
-                {riskMeta.label}
-              </span>
-            )}
+            <span className={`ext-risk-pill ${tabScan ? riskLevel : 'low'}`}>
+              {tabScan ? `RISK ${riskScore}/100` : 'READY'}
+            </span>
           </div>
 
-          {restricted ? (
-            <div style={{ fontSize: '0.78rem', color: 'var(--ext-text-muted)', padding: '0.4rem 0' }}>
-              System pages and the PatternGuard dashboard are excluded from DOM scanning. Open any website to scan.
-            </div>
-          ) : !scannerEnabled ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', color: 'var(--ext-text-muted)' }}>
-              <PauseCircle size={15} /> Turn on the toggle above to scan this page.
-            </div>
-          ) : rescanning ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: 'var(--ext-accent)', fontWeight: 600 }}>
-              <RefreshCw size={15} style={{ animation: 'spin 0.9s linear infinite' }} />
-              Scanning DOM elements with AI model...
-            </div>
-          ) : hasError ? (
+          <div className="ext-meter-track">
             <div
+              className="ext-meter-fill"
               style={{
-                padding: '0.65rem 0.75rem',
-                borderRadius: '9px',
-                background: 'var(--ext-warning-bg)',
-                border: '1px solid var(--ext-warning-border)',
-                color: 'var(--ext-warning)',
-                fontSize: '0.78rem',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '0.45rem',
+                width: tabScan ? `${Math.max(4, Math.min(100, riskScore))}%` : '0%',
+                background:
+                  riskLevel === 'high'
+                    ? 'var(--ext-danger)'
+                    : riskLevel === 'medium'
+                    ? 'var(--ext-warning)'
+                    : 'var(--ext-success)'
               }}
+            />
+          </div>
+
+          <div className="ext-meta-line ext-mono">
+            <span>{scannedCount} items checked</span>
+            <span>{flaggedCount} alerts on page</span>
+          </div>
+        </section>
+
+        {errorMsg && <div className="ext-error">{errorMsg}</div>}
+
+        {/* Interactive Category Chips */}
+        {categories.length > 0 && (
+          <div className="ext-chips">
+            <button
+              type="button"
+              className={`ext-chip ${selectedCategory === 'ALL' ? 'active' : ''}`}
+              onClick={() => setSelectedCategory('ALL')}
             >
-              <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
-              <span>{scanData.error}</span>
-            </div>
-          ) : scanData ? (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', marginBottom: '0.35rem' }}>
-                <span style={{ color: 'var(--ext-text-secondary)', fontWeight: 500 }}>Domain Risk Score</span>
-                <span style={{ fontFamily: 'JetBrains Mono, monospace', fontWeight: 700, color: riskMeta.color }}>
-                  {riskScore.toFixed(1)} / 100
-                </span>
-              </div>
-              <div style={{ height: '6px', borderRadius: '9999px', background: 'var(--ext-surface-muted)', overflow: 'hidden', marginBottom: '0.65rem' }}>
-                <div
-                  style={{
-                    width: `${Math.min(100, Math.max(0, riskScore))}%`,
-                    height: '100%',
-                    borderRadius: '9999px',
-                    background: riskMeta.color,
-                    transition: 'width 0.35s ease',
-                  }}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--ext-text-muted)' }}>
-                <span>Snippets checked: <strong style={{ color: 'var(--ext-text)' }}>{scanData.scannedCount ?? 0}</strong></span>
-                <span>Site total detections: <strong style={{ color: 'var(--ext-text)' }}>{scanData.totalDetections ?? flaggedItems.length}</strong></span>
-              </div>
-            </div>
-          ) : (
-            <div style={{ fontSize: '0.78rem', color: 'var(--ext-text-muted)' }}>
-              {loading ? 'Checking current tab...' : 'Click Re-scan Page below to analyze this page.'}
-            </div>
-          )}
-        </div>
-
-        {/* Flagged Results Section */}
-        {!restricted && scannerEnabled && !hasError && !rescanning && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ext-text)', display: 'flex', alignItems: 'center', gap: '0.38rem' }}>
-                <ShieldAlert size={15} color={flaggedItems.length > 0 ? 'var(--ext-danger)' : 'var(--ext-success)'} />
-                Flagged on This Page ({flaggedItems.length})
-              </span>
-              {scanData?.timestamp && (
-                <span style={{ fontSize: '0.69rem', color: 'var(--ext-text-muted)' }}>
-                  {new Date(scanData.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              )}
-            </div>
-
-            {flaggedItems.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {flaggedItems.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="ext-card"
-                    style={{
-                      padding: '0.7rem 0.8rem',
-                      borderLeft: '3px solid var(--ext-danger)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.4rem',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                      <span
-                        className="ext-badge"
-                        style={{
-                          background: 'var(--ext-danger-bg)',
-                          color: 'var(--ext-danger)',
-                          borderColor: 'var(--ext-danger-border)',
-                        }}
-                      >
-                        {item.patternType || 'Dark Pattern'}
-                      </span>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        <span style={{ fontSize: '0.7rem', fontFamily: 'JetBrains Mono, monospace', fontWeight: 600, color: 'var(--ext-text-secondary)' }}>
-                          {Math.round((item.confidence || 0) * 100)}%
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopySnippet(idx, item.snippet)}
-                          title="Copy flagged snippet"
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'var(--ext-text-muted)',
-                            display: 'inline-flex',
-                            padding: '2px',
-                          }}
-                        >
-                          {copiedIdx === idx ? <Check size={13} color="var(--ext-success)" /> : <Copy size={13} />}
-                        </button>
-                      </div>
-                    </div>
-
-                    <p style={{ fontSize: '0.78rem', lineHeight: 1.4, color: 'var(--ext-text)' }}>
-                      "{item.snippet}"
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : scanData ? (
-              <div
-                style={{
-                  padding: '1.25rem 1rem',
-                  borderRadius: '12px',
-                  background: 'var(--ext-success-bg)',
-                  border: '1px solid var(--ext-success-border)',
-                  color: 'var(--ext-success)',
-                  textAlign: 'center',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                }}
+              All ({flaggedResults.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`ext-chip ${selectedCategory === cat ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(cat)}
               >
-                <CheckCircle2 size={22} />
-                <span>Clean Page</span>
-                <span style={{ fontSize: '0.74rem', fontWeight: 400, color: 'var(--ext-text-secondary)' }}>
-                  No manipulative dark patterns detected on this page.
-                </span>
-              </div>
-            ) : null}
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Flagged Items List */}
+        {!tabScan ? (
+          <div className="ext-empty">
+            This page has not been scanned yet. Click <strong>Re-scan Page</strong> below to check for tricky wording.
+          </div>
+        ) : visibleFlagged.length === 0 ? (
+          <div className="ext-empty" style={{ borderStyle: 'solid', borderColor: 'var(--ext-success-border)' }}>
+            <CheckCircle2 size={20} style={{ color: 'var(--ext-success)', marginBottom: '5px' }} />
+            <div style={{ fontWeight: 600, color: 'var(--ext-text)', marginBottom: '2px' }}>
+              No misleading tricks found
+            </div>
+            <div>Checked {scannedCount} items on this page — everything looks fair.</div>
+          </div>
+        ) : (
+          <div className="ext-list">
+            {visibleFlagged.map((item, idx) => {
+              const cat = item.patternType && item.patternType !== 'dark-pattern' ? item.patternType : 'Flagged Pattern';
+              const conf = Math.round((item.confidence || 0) * 100);
+              return (
+                <div key={`${cat}-${idx}`} className="ext-item">
+                  <div className="ext-item-top">
+                    <span className="ext-cat-tag">{cat}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="ext-conf-tag">{conf}%</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(idx, item.snippet)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--ext-text-muted)',
+                          cursor: 'pointer',
+                          padding: 0,
+                          display: 'grid',
+                          placeItems: 'center'
+                        }}
+                        title="Copy flagged text"
+                      >
+                        {copiedIdx === idx ? <Check size={12} style={{ color: 'var(--ext-success)' }} /> : <Copy size={12} />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="ext-snippet">&ldquo;{item.snippet}&rdquo;</div>
+                </div>
+              );
+            })}
           </div>
         )}
       </main>
@@ -496,21 +352,20 @@ export default function Popup() {
         <button
           type="button"
           onClick={handleRescan}
-          disabled={rescanning || restricted || !scannerEnabled}
+          disabled={scanning}
           className="ext-btn ext-btn-secondary"
-          style={{ flex: 1 }}
         >
-          <RefreshCw size={14} style={rescanning ? { animation: 'spin 0.9s linear infinite' } : undefined} />
-          {rescanning ? 'Scanning...' : 'Re-scan Page'}
+          <RefreshCw size={13} className={scanning ? 'ext-spin' : ''} />
+          {scanning ? 'Scanning...' : 'Re-scan Page'}
         </button>
 
         <button
           type="button"
-          onClick={openDashboard}
-          className="ext-btn ext-btn-primary"
-          style={{ flex: 1 }}
+          onClick={() => chrome.tabs.create({ url: DASHBOARD_URL })}
+          className="ext-btn ext-btn-ink"
         >
-          Dashboard <ExternalLink size={14} />
+          <ShieldCheck size={13} style={{ color: '#f59e0b' }} />
+          Dashboard <ExternalLink size={12} />
         </button>
       </footer>
     </div>

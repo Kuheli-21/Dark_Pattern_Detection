@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { RequireAuth } from './routes/RequireAuth';
 import { AppShell } from './components/AppShell';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import Landing from './pages/Landing';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
@@ -15,6 +16,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
+        <AmbientBackdrop />
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />

@@ -1,425 +1,432 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Shield,
+  ShieldAlert,
   LayoutDashboard,
   History,
   Globe,
+  UserCircle,
   LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
   Menu,
   X,
-  User,
+  ChevronLeft,
+  ChevronRight,
+  Search
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from './ThemeToggle';
+import { CommandPalette } from './CommandPalette';
 
 const NAV_ITEMS = [
   { to: '/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/history', label: 'Detection History', icon: History },
-  { to: '/website-scores', label: 'Domain Risk Scores', icon: Globe },
-  { to: '/profile', label: 'Profile', icon: User },
+  { to: '/website-scores', label: 'Website Risk Scores', icon: Globe },
+  { to: '/profile', label: 'Profile', icon: UserCircle }
 ];
 
-const ROUTE_TITLES = {
-  '/overview': { title: 'Overview', subtitle: 'Real-time scan telemetry & pattern insights' },
-  '/history': { title: 'Detection History', subtitle: 'Browse, filter, and inspect flagged UI snippets' },
-  '/website-scores': { title: 'Domain Risk Scores', subtitle: 'Ranked deception density across scanned websites' },
-  '/profile': { title: 'Profile', subtitle: 'Manage your account and workspace preferences' },
+const ROUTE_META = {
+  '/overview': { title: 'Overview', subtitle: 'Your scanning activity and website safety summary' },
+  '/history': { title: 'Detection History', subtitle: 'Review flagged alerts, confidence scores, and trick types' },
+  '/website-scores': { title: 'Website Risk Scores', subtitle: 'Safety scores and scan totals for websites you visit' },
+  '/profile': { title: 'Profile', subtitle: 'Manage your account details and alert preferences' }
 };
 
-export const AppShell = ({ children }) => {
+export function AppShell({ children }) {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const pageMeta = ROUTE_TITLES[location.pathname] || {
-    title: 'Dashboard',
-    subtitle: 'PatternGuard Intelligence',
+  const meta = ROUTE_META[location.pathname] || {
+    title: 'PatternGuard',
+    subtitle: 'Safe browsing & alert summary'
   };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleLogout = async () => {
     await logout();
     navigate('/login');
   };
 
-  const userInitial = (user?.name || user?.email || 'A').charAt(0).toUpperCase();
+  const displayName = user?.name || (user?.email ? user.email.split('@')[0] : 'Account');
+  const initials = displayName.slice(0, 1).toUpperCase();
 
-  const renderNavLinks = (isCollapsed = false, onNavigate = () => {}) => (
-    <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', flex: 1 }}>
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = location.pathname === item.to;
-        return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            onClick={onNavigate}
-            title={isCollapsed ? item.label : undefined}
-            style={{
-              position: 'relative',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: isCollapsed ? 'center' : 'flex-start',
-              gap: '0.75rem',
-              padding: isCollapsed ? '0.75rem' : '0.72rem 0.9rem',
-              borderRadius: '11px',
-              fontSize: '0.9rem',
-              fontWeight: isActive ? 600 : 500,
-              color: isActive ? 'var(--accent-primary)' : 'var(--text-secondary)',
-              transition: 'color 0.18s ease',
-            }}
-          >
-            {isActive && (
-              <motion.div
-                layoutId="sidebar-active-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: '11px',
-                  background: 'var(--accent-primary-soft)',
-                  zIndex: 0,
-                }}
-              />
-            )}
-            <Icon size={18} style={{ position: 'relative', zIndex: 1, flexShrink: 0 }} />
-            {!isCollapsed && (
-              <span style={{ position: 'relative', zIndex: 1, whiteSpace: 'nowrap' }}>{item.label}</span>
-            )}
-          </NavLink>
-        );
-      })}
-    </nav>
-  );
-
-  return (
-    <div style={{ minHeight: '100vh', display: 'flex' }}>
-      {/* Desktop Sidebar */}
-      <motion.aside
-        animate={{ width: collapsed ? 78 : 256 }}
-        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-        className="desktop-only"
+  const SidebarContent = ({ isMobile = false }) => (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '1rem 0.75rem' }}>
+      {/* Brand Header — clicks go to Landing Page */}
+      <div
         style={{
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          flexShrink: 0,
-          flexDirection: 'column',
-          padding: '1.15rem 0.85rem',
-          background: 'var(--bg-surface)',
-          borderRight: '1px solid var(--border-subtle)',
-          zIndex: 30,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: collapsed && !isMobile ? 'center' : 'space-between',
+          padding: '0.25rem 0.4rem 1.25rem',
+          gap: '0.5rem'
         }}
       >
-        {/* Brand Row */}
-        <div
+        <NavLink
+          to="/"
+          onClick={() => isMobile && setMobileOpen(false)}
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: collapsed ? 'center' : 'space-between',
-            marginBottom: '1.5rem',
-            padding: '0 0.25rem',
+            gap: '0.68rem',
+            textDecoration: 'none',
+            minWidth: 0
           }}
+          title="Go to PatternGuard Home"
         >
-          <NavLink to="/" title="Go to Landing Page" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '10px',
-                background: 'var(--accent-gradient)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#ffffff',
-                flexShrink: 0,
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <Shield size={19} />
-            </div>
-            {!collapsed && (
-              <div style={{ lineHeight: 1.15 }}>
-                <div style={{ fontWeight: 800, fontSize: '1rem', fontFamily: 'var(--font-heading)' }}>
-                  PatternGuard
-                </div>
-                <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>
-                  UX Trust Console
-                </div>
+          <div
+            style={{
+              width: '36px',
+              height: '36px',
+              borderRadius: '10px',
+              background: 'var(--accent-ink)',
+              border: '1px solid var(--border-strong)',
+              display: 'grid',
+              placeItems: 'center',
+              color: '#f59e0b',
+              flexShrink: 0,
+              boxShadow: 'var(--shadow-xs)'
+            }}
+          >
+            <ShieldAlert size={19} strokeWidth={2.2} />
+          </div>
+          {(!collapsed || isMobile) && (
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontFamily: 'var(--font-heading)',
+                  fontWeight: 700,
+                  fontSize: '0.98rem',
+                  color: 'var(--text-primary)',
+                  letterSpacing: '-0.02em',
+                  lineHeight: 1.1
+                }}
+              >
+                PatternGuard
               </div>
-            )}
-          </NavLink>
-
-          {!collapsed && (
-            <button
-              type="button"
-              onClick={() => setCollapsed(true)}
-              aria-label="Collapse sidebar"
-              className="pg-btn pg-btn-ghost"
-              style={{ padding: '0.4rem', borderRadius: '8px' }}
-            >
-              <PanelLeftClose size={17} />
-            </button>
+              <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                Safe Browsing
+              </div>
+            </div>
           )}
-        </div>
+        </NavLink>
 
-        {collapsed && (
+        {!isMobile && (
           <button
             type="button"
-            onClick={() => setCollapsed(false)}
-            aria-label="Expand sidebar"
+            onClick={() => setCollapsed((c) => !c)}
             className="pg-btn pg-btn-ghost"
-            style={{ padding: '0.5rem', marginBottom: '1rem', width: '100%' }}
+            style={{ padding: '0.35rem', borderRadius: '8px' }}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <PanelLeftOpen size={18} />
+            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
         )}
 
-        {renderNavLinks(collapsed)}
+        {isMobile && (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="pg-btn pg-btn-ghost"
+            style={{ padding: '0.35rem' }}
+            aria-label="Close navigation menu"
+          >
+            <X size={20} />
+          </button>
+        )}
+      </div>
 
-        {/* User Profile Footer */}
-        <div
-          style={{
-            marginTop: 'auto',
-            paddingTop: '0.85rem',
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.5rem',
-          }}
-        >
-          <div
-            onClick={() => navigate('/profile')}
-            title="View Profile"
+      {/* Navigation Links */}
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem', flex: 1 }}>
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => isMobile && setMobileOpen(false)}
+              title={collapsed && !isMobile ? item.label : undefined}
+              style={({ isActive }) => ({
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: collapsed && !isMobile ? 'center' : 'flex-start',
+                gap: '0.72rem',
+                padding: collapsed && !isMobile ? '0.68rem' : '0.65rem 0.85rem',
+                borderRadius: '9px',
+                fontSize: '0.88rem',
+                fontWeight: isActive ? 600 : 500,
+                textDecoration: 'none',
+                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                background: isActive ? 'var(--accent-primary-soft)' : 'transparent',
+                border: isActive ? '1px solid var(--status-warning-border)' : '1px solid transparent',
+                transition: 'all 0.15s ease'
+              })}
+            >
+              {({ isActive }) => (
+                <>
+                  <Icon
+                    size={18}
+                    strokeWidth={isActive ? 2.2 : 1.9}
+                    style={{ color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)', flexShrink: 0 }}
+                  />
+                  {(!collapsed || isMobile) && <span>{item.label}</span>}
+                </>
+              )}
+            </NavLink>
+          );
+        })}
+      </nav>
+
+      {/* Bottom Account + Sign Out */}
+      <div
+        style={{
+          marginTop: 'auto',
+          paddingTop: '0.85rem',
+          borderTop: '1px solid var(--border-subtle)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.5rem'
+        }}
+      >
+        {(!collapsed || isMobile) && (
+          <NavLink
+            to="/profile"
+            onClick={() => isMobile && setMobileOpen(false)}
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: collapsed ? 'center' : 'flex-start',
               gap: '0.65rem',
-              padding: '0.45rem 0.5rem',
-              borderRadius: '10px',
-              cursor: 'pointer',
-              transition: 'background-color 0.15s ease',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'var(--bg-surface-muted)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'transparent';
+              padding: '0.45rem 0.55rem',
+              borderRadius: '9px',
+              textDecoration: 'none',
+              background: 'var(--bg-surface-subtle)',
+              border: '1px solid var(--border-subtle)'
             }}
           >
             <div
               style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                background: 'var(--accent-primary-soft)',
-                color: 'var(--accent-primary)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                background: 'var(--accent-ink)',
+                color: '#f59e0b',
+                display: 'grid',
+                placeItems: 'center',
                 fontWeight: 700,
-                fontSize: '0.88rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                fontSize: '0.84rem',
+                flexShrink: 0
               }}
             >
-              {userInitial}
+              {initials}
             </div>
-            {!collapsed && (
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div
-                  style={{
-                    fontSize: '0.84rem',
-                    fontWeight: 600,
-                    color: 'var(--text-primary)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {user?.name || (user?.email ? user.email.split('@')[0] : '')}
-                </div>
-                <div
-                  style={{
-                    fontSize: '0.72rem',
-                    color: 'var(--text-muted)',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {user?.email || ''}
-                </div>
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: '0.82rem',
+                  fontWeight: 600,
+                  color: 'var(--text-primary)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {displayName}
               </div>
-            )}
-          </div>
+              <div
+                style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--text-muted)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {user?.email || ''}
+              </div>
+            </div>
+          </NavLink>
+        )}
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sign Out"
-            className="pg-btn pg-btn-ghost"
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="pg-btn pg-btn-ghost"
+          style={{
+            width: '100%',
+            justifyContent: collapsed && !isMobile ? 'center' : 'flex-start',
+            padding: collapsed && !isMobile ? '0.62rem' : '0.55rem 0.8rem',
+            color: 'var(--status-danger)',
+            fontSize: '0.85rem'
+          }}
+          title="Sign Out"
+        >
+          <LogOut size={17} />
+          {(!collapsed || isMobile) && <span>Sign Out</span>}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'transparent', position: 'relative', zIndex: 1 }}>
+      {/* Desktop Sidebar */}
+      <aside
+        className="desktop-only"
+        style={{
+          width: collapsed ? '74px' : '248px',
+          flexShrink: 0,
+          background: 'var(--bg-glass)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          borderRight: '1px solid var(--border-subtle)',
+          position: 'sticky',
+          top: 0,
+          height: '100vh',
+          transition: 'width 0.2s var(--ease-snappy)',
+          zIndex: 20
+        }}
+      >
+        <div style={{ width: '100%', height: '100%' }}>
+          <SidebarContent />
+        </div>
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 60,
+            display: 'flex'
+          }}
+        >
+          <div
+            onClick={() => setMobileOpen(false)}
+            style={{ position: 'absolute', inset: 0, background: 'rgba(11, 12, 15, 0.52)', backdropFilter: 'blur(3px)' }}
+          />
+          <aside
             style={{
-              justifyContent: collapsed ? 'center' : 'flex-start',
-              padding: collapsed ? '0.65rem' : '0.6rem 0.75rem',
-              color: 'var(--status-danger)',
-              width: '100%',
+              position: 'relative',
+              width: '264px',
+              maxWidth: '82vw',
+              height: '100%',
+              background: 'var(--bg-surface)',
+              borderRight: '1px solid var(--border-subtle)',
+              zIndex: 61
             }}
           >
-            <LogOut size={16} />
-            {!collapsed && <span>Sign Out</span>}
-          </button>
+            <SidebarContent isMobile />
+          </aside>
         </div>
-      </motion.aside>
+      )}
 
       {/* Main Content Area */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {/* Clean Top Utility Bar */}
+        {/* Top Utility Bar */}
         <header
-          className="pg-glass"
           style={{
             position: 'sticky',
             top: 0,
-            zIndex: 20,
-            padding: '0.85rem 1.75rem',
-            borderTop: 'none',
-            borderLeft: 'none',
-            borderRight: 'none',
+            zIndex: 15,
+            background: 'var(--bg-glass)',
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+            borderBottom: '1px solid var(--border-subtle)',
+            padding: '0.82rem 1.5rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '1rem',
+            gap: '1rem'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Open menu"
-              className="pg-btn pg-btn-secondary mobile-only"
+              className="mobile-only pg-btn pg-btn-secondary"
               style={{ padding: '0.45rem' }}
+              aria-label="Open menu"
             >
               <Menu size={18} />
             </button>
             <div style={{ minWidth: 0 }}>
-              <h2
+              <h1
                 style={{
-                  fontSize: '1.1rem',
+                  fontFamily: 'var(--font-heading)',
+                  fontSize: '1.18rem',
                   fontWeight: 700,
-                  lineHeight: 1.2,
+                  margin: 0,
+                  color: 'var(--text-primary)',
+                  letterSpacing: '-0.015em',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
-                  textOverflow: 'ellipsis',
+                  textOverflow: 'ellipsis'
                 }}
               >
-                {pageMeta.title}
-              </h2>
+                {meta.title}
+              </h1>
               <p
-                className="desktop-only"
-                style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}
+                style={{
+                  fontSize: '0.79rem',
+                  margin: '1px 0 0',
+                  color: 'var(--text-muted)',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}
               >
-                {pageMeta.subtitle}
+                {meta.subtitle}
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="pg-btn pg-btn-secondary"
+              style={{
+                padding: '0.42rem 0.72rem',
+                fontSize: '0.82rem',
+                color: 'var(--text-secondary)',
+                gap: '0.6rem'
+              }}
+              title="Open Command Palette (Ctrl+K)"
+            >
+              <Search size={14} style={{ color: 'var(--accent-primary)' }} />
+              <span className="desktop-only" style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                Search or check text...
+              </span>
+              <span className="pg-kbd">Ctrl K</span>
+            </button>
+
             <ThemeToggle />
           </div>
         </header>
 
-        {/* Page Body */}
-        <main style={{ flex: 1, padding: '1.75rem', maxWidth: '1380px', width: '100%', margin: '0 auto' }}>
+        {/* Page View */}
+        <main style={{ flex: 1, padding: '1.5rem', maxWidth: '1400px', width: '100%', margin: '0 auto' }}>
           {children}
         </main>
       </div>
 
-      {/* Mobile Navigation Drawer */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileOpen(false)}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(15, 23, 42, 0.45)',
-                backdropFilter: 'blur(4px)',
-                zIndex: 60,
-              }}
-            />
-            <motion.aside
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              style={{
-                position: 'fixed',
-                top: 0,
-                left: 0,
-                bottom: 0,
-                width: '272px',
-                background: 'var(--bg-surface)',
-                borderRight: '1px solid var(--border-subtle)',
-                padding: '1.25rem',
-                display: 'flex',
-                flexDirection: 'column',
-                zIndex: 70,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
-                <NavLink to="/" onClick={() => setMobileOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <div
-                    style={{
-                      width: '34px',
-                      height: '34px',
-                      borderRadius: '9px',
-                      background: 'var(--accent-gradient)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#fff',
-                    }}
-                  >
-                    <Shield size={18} />
-                  </div>
-                  <span style={{ fontWeight: 800, fontSize: '1rem', fontFamily: 'var(--font-heading)' }}>
-                    PatternGuard
-                  </span>
-                </NavLink>
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  className="pg-btn pg-btn-ghost"
-                  style={{ padding: '0.4rem' }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {renderNavLinks(false, () => setMobileOpen(false))}
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="pg-btn pg-btn-ghost"
-                style={{ justifyContent: 'flex-start', color: 'var(--status-danger)', marginTop: 'auto' }}
-              >
-                <LogOut size={16} /> Sign Out
-              </button>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
-};
+}

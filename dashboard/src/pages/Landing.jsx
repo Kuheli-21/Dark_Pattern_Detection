@@ -1,659 +1,627 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Shield,
+  ShieldAlert,
   ArrowRight,
-  Chrome,
-  Sparkles,
+  Cpu,
   Eye,
-  Gauge,
-  Lock,
+  Database,
+  SlidersHorizontal,
   ChevronDown,
-  CheckCircle2,
+  Sparkles,
   Layers,
-  Zap,
+  CheckCircle2
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { CheckoutSimulator } from '../components/CheckoutSimulator';
 import { LiveScannerWidget } from '../components/LiveScannerWidget';
 
-const TAXONOMY = [
+const PATTERN_GUIDE = [
   {
     name: 'Fake Scarcity',
-    group: 'Urgency & Scarcity',
-    color: 'var(--cat-1)',
-    example: 'Only 2 items left in stock — order soon!',
-    desc: 'Creates false impressions of limited availability to rush buying decisions.',
-  },
-  {
-    name: 'Urgency',
-    group: 'Urgency & Scarcity',
-    color: 'var(--cat-2)',
-    example: 'Flash Deal expires in 05:00 minutes!',
-    desc: 'Imposes artificial deadlines to trigger panic and bypass comparison shopping.',
+    severity: 'High Risk',
+    sample: 'Hurry! Only 1 room left at this price — 19 people looking right now!',
+    impact: 'Shows fake low-stock messages so you feel rushed to buy before comparing prices.',
+    mitigation: 'Check whether inventory counts persist or reset on page refresh.'
   },
   {
     name: 'Confirmshaming',
-    group: 'Social & Guilt',
-    color: 'var(--cat-3)',
-    example: 'No thanks, I prefer paying full price.',
-    desc: 'Uses guilt-tripping language on opt-out buttons to manipulate your consent.',
-  },
-  {
-    name: 'Sneak into Basket',
-    group: 'Pricing Tricks',
-    color: 'var(--cat-4)',
-    example: 'VIP protection club automatically added to cart.',
-    desc: 'Quietly slips extra items or insurance into checkout without explicit approval.',
+    severity: 'Medium Risk',
+    sample: 'No thanks, I prefer paying full price and missing out on savings.',
+    impact: 'Uses guilt or awkward wording on the decline button to push you into saying yes.',
+    mitigation: 'Decline buttons should always be phrased neutrally without judgment.'
   },
   {
     name: 'Hidden Costs',
-    group: 'Pricing Tricks',
-    color: 'var(--cat-5)',
-    example: '$14.99 processing fee added at final step.',
-    desc: 'Hides mandatory service or handling charges until the last checkout screen.',
-  },
-  {
-    name: 'Forced Continuity',
-    group: 'Pricing Tricks',
-    color: 'var(--cat-6)',
-    example: 'Free trial auto-renews at $49/month.',
-    desc: 'Silently converts trials into recurring charges without clear reminders.',
-  },
-  {
-    name: 'Obstruction',
-    group: 'Obstruction',
-    color: 'var(--cat-7)',
-    example: 'Call our hotline weekdays 9–5 to cancel.',
-    desc: 'Makes signing up effortless while creating hurdles to cancel or opt out.',
-  },
-  {
-    name: 'Misdirection',
-    group: 'Obstruction',
-    color: 'var(--cat-8)',
-    example: 'Giant bright "Accept All" vs tiny grey "Reject".',
-    desc: 'Uses visual weight and framing to steer users toward choices favoring the site.',
-  },
-  {
-    name: 'Fake Social Proof',
-    group: 'Social & Guilt',
-    color: 'var(--cat-9)',
-    example: '412 shoppers are viewing this item right now.',
-    desc: 'Inflates or fabricates crowd activity to manufacture FOMO and social pressure.',
+    severity: 'High Risk',
+    sample: 'Mandatory $14.99 convenience & platform handling fee applied at final step.',
+    impact: 'Hides extra fees until the very last checkout step after you have entered your details.',
+    mitigation: 'Compare initial product card price against the final payment summary.'
   },
   {
     name: 'Preselection',
-    group: 'Obstruction',
-    color: 'var(--cat-10)',
-    example: 'Weekly newsletter & partner offers pre-checked.',
-    desc: 'Defaults checkboxes to opt-in for paid add-ons or marketing communications.',
+    severity: 'Medium Risk',
+    sample: 'Include Priority Damage Shield (+$18.99/mo auto-renewing warranty)',
+    impact: 'Ticks paid extras for you automatically hoping you will not notice before paying.',
+    mitigation: 'Inspect every checkbox and toggle state before submitting any form.'
   },
+  {
+    name: 'Urgency',
+    severity: 'Medium Risk',
+    sample: 'Flash Deal expires in 02:14 — claim your discount before timer hits zero!',
+    impact: 'Forces rushed checkout decisions through arbitrary or looping timers.',
+    mitigation: 'Wait out short timers or open in a private window to spot resets.'
+  },
+  {
+    name: 'Subscription Trap',
+    severity: 'High Risk',
+    sample: 'Start $1 trial — automatically converts to $49/mo unless canceled via phone.',
+    impact: 'Makes signing up single-click while burying cancellation behind support friction.',
+    mitigation: 'Verify cancellation path exists online before entering billing details.'
+  },
+  {
+    name: 'Sneak into Basket',
+    severity: 'High Risk',
+    sample: 'Added Gift Wrap & Express Protection Bundle ($12.00) to your order.',
+    impact: 'Injects unrequested items directly into the shopping cart silently.',
+    mitigation: 'Audit itemized cart line-items before proceeding to final checkout.'
+  },
+  {
+    name: 'Obstruction',
+    severity: 'Medium Risk',
+    sample: 'Manage cookie preferences across 140 vendor toggles individually.',
+    impact: 'Gives one big "Accept All" button while hiding or complicating the way to say no.',
+    mitigation: 'Look for Reject All controls or reject tracking categories once.'
+  }
 ];
 
-const GROUPS = ['All', 'Urgency & Scarcity', 'Pricing Tricks', 'Social & Guilt', 'Obstruction'];
+const ARCHITECTURE_PILLARS = [
+  {
+    icon: Cpu,
+    title: 'Smart Language Detection',
+    desc: 'Reads buttons, popups, and checkout banners in context to spot wording designed to pressure or trick you.'
+  },
+  {
+    icon: SlidersHorizontal,
+    title: 'Skips Normal Prices & Counts',
+    desc: 'Ignores everyday prices, product ratings, and genuine details so normal shopping stays completely distraction-free.'
+  },
+  {
+    icon: Eye,
+    title: 'Clear On-Page Warnings',
+    desc: 'Places clean alerts directly beside suspicious wording without covering or breaking the page you are reading.'
+  },
+  {
+    icon: Database,
+    title: 'Saved Safety History',
+    desc: 'Automatically saves website safety scores and flagged alerts so you can review or export them anytime.'
+  }
+];
 
 const FAQS = [
   {
-    q: 'What counts as a dark pattern?',
-    a: 'Dark patterns are deceptive UI/UX tricks designed to nudge or pressure users into unintended choices—like hidden checkout fees, fake countdown timers, guilt-inducing decline buttons, or hard-to-cancel subscriptions.',
+    q: 'How does PatternGuard avoid flagging normal prices or product labels?',
+    a: 'PatternGuard automatically skips everyday store info like prices, delivery dates, and review counts, and only raises an alert when it is confident the wording is trying to rush or mislead you.'
   },
   {
-    q: 'How does the AI model detect them?',
-    a: 'PatternGuard uses a fine-tuned DistilBERT transformer trained on labeled e-commerce dark pattern datasets. Every scanned text snippet receives a confidence score and category classification.',
+    q: 'Are the dashboard stats and website safety scores live?',
+    a: 'Yes. Every chart, safety score, and alert log is updated live from your actual browser scans and saved history.'
   },
   {
-    q: 'Does the Chrome extension slow down browsing?',
-    a: 'Not at all. The extension uses a debounced MutationObserver that waits for page updates to settle, batches visible text snippets asynchronously, and isolates warning badges in a lightweight Shadow DOM.',
-  },
-  {
-    q: 'Is my browsing history private?',
-    a: 'Yes. Only short visible text snippets from active tabs are inspected for manipulation cues. Benign text is discarded immediately, and you retain full control over your analytics console.',
-  },
+    q: 'How do the Chrome Extension and Web Dashboard work together?',
+    a: 'As you browse, the extension checks visible wording on the page, warns you right away if something looks sneaky, and syncs the results to your dashboard.'
+  }
 ];
 
-export default function Landing() {
-  const navigate = useNavigate();
-  const [activeGroup, setActiveGroup] = useState('All');
+export function Landing() {
+  const { user } = useAuth();
+  const [heroTool, setHeroTool] = useState('simulator');
+  const [selectedPattern, setSelectedPattern] = useState(PATTERN_GUIDE[0]);
+  const [customTestText, setCustomTestText] = useState('');
   const [openFaq, setOpenFaq] = useState(0);
 
-  const visibleCategories =
-    activeGroup === 'All' ? TAXONOMY : TAXONOMY.filter((c) => c.group === activeGroup);
+  const handleSendToClassifier = (sampleText) => {
+    setCustomTestText(sampleText);
+    setHeroTool('classifier');
+    document.getElementById('interactive-studio')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Clean Top Navigation */}
+    <div style={{ minHeight: '100vh', color: 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
+      {/* Top Navbar */}
       <header
-        className="pg-glass"
         style={{
           position: 'sticky',
           top: 0,
-          zIndex: 40,
-          borderLeft: 'none',
-          borderRight: 'none',
-          borderTop: 'none',
+          zIndex: 30,
+          background: 'var(--bg-glass)',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          borderBottom: '1px solid var(--border-subtle)'
         }}
       >
         <div
           style={{
-            maxWidth: '1240px',
+            maxWidth: '1280px',
             margin: '0 auto',
             padding: '0.85rem 1.5rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '1rem',
+            gap: '1rem'
           }}
         >
-          <a href="#top" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.68rem', textDecoration: 'none' }}>
             <div
               style={{
                 width: '36px',
                 height: '36px',
                 borderRadius: '10px',
-                background: 'var(--accent-gradient)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#ffffff',
-                boxShadow: 'var(--shadow-sm)',
+                background: 'var(--accent-ink)',
+                border: '1px solid var(--border-strong)',
+                display: 'grid',
+                placeItems: 'center',
+                color: '#f59e0b'
               }}
             >
-              <Shield size={19} />
+              <ShieldAlert size={19} strokeWidth={2.2} />
             </div>
-            <span style={{ fontWeight: 800, fontSize: '1.08rem', fontFamily: 'var(--font-heading)' }}>
-              Pattern<span className="gradient-text">Guard</span>
-            </span>
-          </a>
+            <div>
+              <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                PatternGuard
+              </div>
+              <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
+                SAFE BROWSING
+              </div>
+            </div>
+          </Link>
 
-          <nav className="desktop-only" style={{ alignItems: 'center', gap: '1.75rem' }}>
-            <a href="#features" style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              Features
+          <nav className="desktop-only" style={{ alignItems: 'center', gap: '1.5rem' }}>
+            <a href="#interactive-studio" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              Checkout Demo
             </a>
-            <a href="#taxonomy" style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              10 Categories
+            <a href="#taxonomy" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              Trick Guide
             </a>
-            <a href="#faq" style={{ fontSize: '0.9rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
-              FAQ
+            <a href="#faq" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              How It Works
             </a>
           </nav>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <ThemeToggle compact />
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="pg-btn pg-btn-secondary desktop-only"
-              style={{ padding: '0.5rem 1rem', fontSize: '0.85rem' }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/overview')}
-              className="pg-btn pg-btn-primary"
-              style={{ padding: '0.5rem 1.05rem', fontSize: '0.85rem' }}
-            >
-              Open Console <ArrowRight size={15} />
-            </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <ThemeToggle />
+            {user ? (
+              <Link to="/overview" className="pg-btn pg-btn-ink" style={{ textDecoration: 'none', padding: '0.52rem 1rem', fontSize: '0.84rem' }}>
+                Open Console <ArrowRight size={15} />
+              </Link>
+            ) : (
+              <Link to="/login" className="pg-btn pg-btn-ink" style={{ textDecoration: 'none', padding: '0.52rem 1rem', fontSize: '0.84rem' }}>
+                Sign In <ArrowRight size={15} />
+              </Link>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Hero Section — Instant Load + Interactive Live Scanner */}
-      <section
-        id="top"
-        style={{
-          maxWidth: '1240px',
-          width: '100%',
-          margin: '0 auto',
-          padding: '4rem 1.5rem 3.5rem',
-        }}
-      >
+      {/* Hero Section */}
+      <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '3.25rem 1.5rem 2.75rem' }}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))',
-            gap: '3rem',
-            alignItems: 'center',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+            gap: '2.5rem',
+            alignItems: 'center'
           }}
         >
-          {/* Hero Left */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <div className="pg-badge pg-badge-accent" style={{ marginBottom: '1.25rem' }}>
-              <Sparkles size={13} /> DistilBERT NLP + Chrome Extension
+          {/* Left Narrative */}
+          <div>
+            <div
+              className="mono"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.3rem 0.72rem',
+                borderRadius: '999px',
+                background: 'var(--accent-primary-soft)',
+                border: '1px solid var(--status-warning-border)',
+                color: 'var(--accent-primary)',
+                fontSize: '0.73rem',
+                fontWeight: 700,
+                marginBottom: '1.15rem'
+              }}
+            >
+              <Sparkles size={13} /> SMART SHOPPING &amp; BROWSING PROTECTION
             </div>
 
             <h1
               style={{
-                fontSize: 'clamp(2.2rem, 4.2vw, 3.45rem)',
-                fontWeight: 800,
-                lineHeight: 1.08,
-                marginBottom: '1.25rem',
+                fontFamily: 'var(--font-heading)',
+                fontSize: 'clamp(2.15rem, 4vw, 3.25rem)',
+                fontWeight: 700,
+                lineHeight: 1.07,
+                letterSpacing: '-0.03em',
+                margin: '0 0 1.1rem',
+                color: 'var(--text-primary)'
               }}
             >
-              Spot manipulative UI <span className="gradient-text">before it tricks you.</span>
+              Spot sneaky website tricks before you click.
             </h1>
 
             <p
               style={{
-                fontSize: '1.05rem',
-                color: 'var(--text-secondary)',
+                fontSize: '1.03rem',
                 lineHeight: 1.65,
-                marginBottom: '2rem',
-                maxWidth: '540px',
+                color: 'var(--text-secondary)',
+                margin: '0 0 1.65rem',
+                maxWidth: '540px'
               }}
             >
-              PatternGuard scans web pages in real time to flag fake urgency, confirmshaming, hidden
-              checkout fees, and pre-checked traps—right where you shop and browse.
+              PatternGuard quietly scans pages as you shop and warns you about fake countdowns, surprise checkout fees, guilt-trip popups, and pre-checked add-ons in real time.
             </p>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '2rem' }}>
-              <button
-                type="button"
-                onClick={() => navigate('/login')}
+            {/* Primary CTA Buttons */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '2rem' }}>
+              <Link
+                to={user ? '/overview' : '/login'}
                 className="pg-btn pg-btn-primary"
-                style={{ padding: '0.82rem 1.5rem', fontSize: '0.95rem' }}
+                style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
               >
-                Launch Threat Console <ArrowRight size={17} />
-              </button>
+                {user ? 'Open Dashboard' : 'Get Started Free'} <ArrowRight size={16} />
+              </Link>
               <a
                 href="#taxonomy"
                 className="pg-btn pg-btn-secondary"
-                style={{ padding: '0.82rem 1.4rem', fontSize: '0.95rem' }}
+                style={{ textDecoration: 'none', padding: '0.72rem 1.25rem', fontSize: '0.92rem' }}
               >
-                <Chrome size={17} /> Explore 10 Patterns
+                Explore Common Tricks
               </a>
             </div>
 
-            {/* Trust Micro-Stats */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                <CheckCircle2 size={15} color="var(--status-success)" /> Zero scroll lag
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                <CheckCircle2 size={15} color="var(--status-success)" /> Confidence-scored AI
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                <CheckCircle2 size={15} color="var(--status-success)" /> Open & auditable
-              </span>
+            {/* Compact Summary Strip */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '0.75rem',
+                maxWidth: '520px'
+              }}
+            >
+              {[
+                { label: 'Alert Accuracy', val: 'High Precision' },
+                { label: 'Trick Categories', val: '12 Types' },
+                { label: 'Scan History', val: 'Saved Live' }
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="pg-card"
+                  style={{ padding: '0.75rem 0.9rem', background: 'var(--bg-surface-subtle)' }}
+                >
+                  <div className="mono" style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {stat.val}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '2px' }}>{stat.label}</div>
+                </div>
+              ))}
             </div>
-          </motion.div>
+          </div>
 
-          {/* Hero Right: Interactive Live Tester */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <LiveScannerWidget />
-          </motion.div>
+          {/* Right Interactive Studio Switcher */}
+          <div id="interactive-studio">
+            <div
+              style={{
+                display: 'inline-flex',
+                gap: '0.35rem',
+                padding: '0.28rem',
+                borderRadius: '10px',
+                background: 'var(--bg-surface-muted)',
+                border: '1px solid var(--border-subtle)',
+                marginBottom: '0.8rem'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setHeroTool('simulator')}
+                className="pg-btn"
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  fontSize: '0.8rem',
+                  borderRadius: '7px',
+                  background: heroTool === 'simulator' ? 'var(--bg-surface)' : 'transparent',
+                  color: heroTool === 'simulator' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: heroTool === 'simulator' ? 'var(--shadow-xs)' : 'none'
+                }}
+              >
+                <Layers size={14} style={{ color: 'var(--accent-primary)' }} /> Checkout Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeroTool('classifier')}
+                className="pg-btn"
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  fontSize: '0.8rem',
+                  borderRadius: '7px',
+                  background: heroTool === 'classifier' ? 'var(--bg-surface)' : 'transparent',
+                  color: heroTool === 'classifier' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: heroTool === 'classifier' ? 'var(--shadow-xs)' : 'none'
+                }}
+              >
+                <Sparkles size={14} style={{ color: 'var(--accent-primary)' }} /> Live Text Checker
+              </button>
+            </div>
+
+            {heroTool === 'simulator' ? (
+              <CheckoutSimulator />
+            ) : (
+              <LiveScannerWidget initialText={customTestText} />
+            )}
+          </div>
         </div>
       </section>
 
-      {/* Bento Features Section */}
-      <section
-        id="features"
-        style={{
-          maxWidth: '1240px',
-          width: '100%',
-          margin: '0 auto',
-          padding: '2.5rem 1.5rem 3.5rem',
-        }}
-      >
-        <div style={{ marginBottom: '2rem', maxWidth: '620px' }}>
-          <span style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent-primary)' }}>
-            Built for Clarity
-          </span>
-          <h2 style={{ fontSize: 'clamp(1.65rem, 3vw, 2.25rem)', fontWeight: 800, marginTop: '0.35rem' }}>
-            Effortless protection from page load to checkout
-          </h2>
-        </div>
-
+      {/* 4 Architectural Pillars */}
+      <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '1.5rem 1.5rem 3rem' }}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: '1.25rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))',
+            gap: '1rem'
           }}
         >
-          {[
-            {
-              icon: Zap,
-              title: 'Real-Time DOM Scanning',
-              desc: 'Watches dynamic single-page apps with an 800ms debounced observer so alerts appear naturally without slowing your browser.',
-              accent: '#4f46e5',
-            },
-            {
-              icon: Gauge,
-              title: 'Confidence Transparency',
-              desc: 'Every flagged element displays an exact DistilBERT probability score so you can verify why it was flagged in one glance.',
-              accent: '#0891b2',
-            },
-            {
-              icon: Eye,
-              title: 'Shadow-DOM Highlights',
-              desc: 'Alert badges mount inside isolated Shadow DOM roots directly next to deceptive buttons—never broken by host CSS.',
-              accent: '#e11d48',
-            },
-            {
-              icon: Lock,
-              title: 'Privacy-First Architecture',
-              desc: 'Benign text is discarded immediately. Only suspicious patterns and aggregate risk metrics are logged for your dashboard.',
-              accent: '#059669',
-            },
-          ].map((feat) => {
-            const Icon = feat.icon;
+          {ARCHITECTURE_PILLARS.map((item) => {
+            const Icon = item.icon;
             return (
-              <div
-                key={feat.title}
-                className="pg-card pg-card-interactive"
-                style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
-              >
+              <div key={item.title} className="pg-card pg-card-interactive" style={{ padding: '1.25rem' }}>
                 <div
                   style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '11px',
-                    background: `${feat.accent}18`,
-                    color: feat.accent,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '9px',
+                    background: 'var(--accent-primary-soft)',
+                    border: '1px solid var(--status-warning-border)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: 'var(--accent-primary)',
+                    marginBottom: '0.85rem'
                   }}
                 >
-                  <Icon size={20} />
+                  <Icon size={18} />
                 </div>
-                <h3 style={{ fontSize: '1.08rem', fontWeight: 700 }}>{feat.title}</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>{feat.desc}</p>
+                <h3 style={{ fontFamily: 'var(--font-heading)', margin: '0 0 0.4rem', fontSize: '0.98rem', fontWeight: 700 }}>
+                  {item.title}
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  {item.desc}
+                </p>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* Filterable 10-Category Taxonomy Grid (Zero Scroll-Jacking) */}
-      <section
-        id="taxonomy"
-        style={{
-          maxWidth: '1240px',
-          width: '100%',
-          margin: '0 auto',
-          padding: '2.5rem 1.5rem 3.5rem',
-        }}
-      >
+      {/* Interactive Pattern Field Guide */}
+      <section id="taxonomy" style={{ maxWidth: '1280px', margin: '0 auto', padding: '2rem 1.5rem 3.5rem' }}>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <span className="mono" style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--accent-primary)', letterSpacing: '0.08em' }}>
+            COMMON TRICKS GUIDE
+          </span>
+          <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.75rem', fontWeight: 700, margin: '0.3rem 0 0.45rem' }}>
+            See how misleading tricks work
+          </h2>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.93rem', maxWidth: '620px' }}>
+            Pick any trick on the left to see an example of how sites use it—and test it right away in our live text checker.
+          </p>
+        </div>
+
         <div
           style={{
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
             gap: '1.25rem',
-            marginBottom: '1.75rem',
+            alignItems: 'stretch'
           }}
         >
-          <div>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--accent-primary)' }}>
-              Detection Taxonomy
-            </span>
-            <h2 style={{ fontSize: 'clamp(1.65rem, 3vw, 2.25rem)', fontWeight: 800, marginTop: '0.35rem' }}>
-              10 deceptive patterns we catch
-            </h2>
-          </div>
-
-          {/* Filter Pills */}
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.4rem',
-              padding: '0.3rem',
-              borderRadius: '12px',
-              background: 'var(--bg-surface-muted)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            {GROUPS.map((group) => {
-              const active = activeGroup === group;
+          {/* Left Selector Grid */}
+          <div className="pg-card" style={{ padding: '0.75rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: '0.45rem' }}>
+            {PATTERN_GUIDE.map((pat) => {
+              const active = selectedPattern.name === pat.name;
               return (
                 <button
-                  key={group}
+                  key={pat.name}
                   type="button"
-                  onClick={() => setActiveGroup(group)}
+                  onClick={() => setSelectedPattern(pat)}
                   style={{
-                    position: 'relative',
-                    padding: '0.42rem 0.85rem',
+                    textAlign: 'left',
+                    padding: '0.72rem 0.85rem',
                     borderRadius: '9px',
-                    border: 'none',
-                    background: 'transparent',
-                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    fontWeight: active ? 600 : 500,
-                    fontSize: '0.82rem',
+                    border: '1px solid',
+                    borderColor: active ? 'var(--border-focus)' : 'var(--border-subtle)',
+                    background: active ? 'var(--accent-primary-soft)' : 'var(--bg-surface-subtle)',
                     cursor: 'pointer',
+                    transition: 'all 0.14s ease'
                   }}
                 >
-                  {active && (
-                    <motion.div
-                      layoutId="taxonomy-filter-pill"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        borderRadius: '9px',
-                        background: 'var(--bg-surface)',
-                        boxShadow: 'var(--shadow-xs)',
-                        zIndex: 0,
-                      }}
-                    />
-                  )}
-                  <span style={{ position: 'relative', zIndex: 1 }}>{group}</span>
+                  <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
+                    {pat.name}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: '0.68rem',
+                      marginTop: '3px',
+                      color: pat.severity === 'High Risk' ? 'var(--status-danger)' : 'var(--status-warning)'
+                    }}
+                  >
+                    {pat.severity}
+                  </div>
                 </button>
               );
             })}
           </div>
-        </div>
 
-        <motion.div
-          layout
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-            gap: '1rem',
-          }}
-        >
-          <AnimatePresence mode="popLayout">
-            {visibleCategories.map((cat) => (
-              <motion.div
-                layout
-                key={cat.name}
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.2 }}
-                className="pg-card pg-card-interactive"
-                style={{
-                  padding: '1.25rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '1rem',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.4rem',
-                        fontSize: '0.73rem',
-                        fontWeight: 700,
-                        color: cat.color,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.04em',
-                      }}
-                    >
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: cat.color }} />
-                      {cat.group}
-                    </span>
-                  </div>
-                  <h3 style={{ fontSize: '1.08rem', fontWeight: 700, marginBottom: '0.45rem' }}>{cat.name}</h3>
-                  <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{cat.desc}</p>
+          {/* Right Live Breakdown Card */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={selectedPattern.name}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="pg-card"
+              style={{ padding: '1.45rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1.1rem' }}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', marginBottom: '0.9rem' }}>
+                  <h3 style={{ fontFamily: 'var(--font-heading)', margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>
+                    {selectedPattern.name}
+                  </h3>
+                  <span className={`pg-badge ${selectedPattern.severity === 'High Risk' ? 'pg-badge-danger' : 'pg-badge-warning'}`}>
+                    {selectedPattern.severity}
+                  </span>
                 </div>
 
                 <div
                   style={{
-                    padding: '0.7rem 0.85rem',
-                    borderRadius: '10px',
+                    padding: '0.9rem 1rem',
+                    borderRadius: '9px',
+                    borderLeft: '4px solid var(--accent-primary)',
                     background: 'var(--bg-surface-muted)',
-                    borderLeft: `3px solid ${cat.color}`,
-                    fontSize: '0.82rem',
-                    color: 'var(--text-primary)',
-                    fontStyle: 'italic',
+                    marginBottom: '1rem'
                   }}
                 >
-                  "{cat.example}"
+                  <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>
+                    EXAMPLE ON A WEBSITE
+                  </div>
+                  <div style={{ fontSize: '0.93rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    &ldquo;{selectedPattern.sample}&rdquo;
+                  </div>
                 </div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </motion.div>
-      </section>
 
-      {/* Clean FAQ Accordion */}
-      <section
-        id="faq"
-        style={{
-          maxWidth: '840px',
-          width: '100%',
-          margin: '0 auto',
-          padding: '2.5rem 1.5rem 4rem',
-        }}
-      >
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-          <h2 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.15rem)', fontWeight: 800 }}>Frequently Asked Questions</h2>
-          <p style={{ color: 'var(--text-secondary)', marginTop: '0.4rem', fontSize: '0.95rem' }}>
-            Everything you need to know about how PatternGuard works
-          </p>
-        </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                      Why it misleads users
+                    </div>
+                    <p style={{ margin: '0.2rem 0 0', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                      {selectedPattern.impact}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', marginTop: '0.3rem' }}>
+                    <CheckCircle2 size={16} style={{ color: 'var(--status-success)', flexShrink: 0, marginTop: '2px' }} />
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                      <strong>What to look out for:</strong> {selectedPattern.mitigation}
+                    </span>
+                  </div>
+                </div>
+              </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {FAQS.map((faq, idx) => {
-            const isOpen = openFaq === idx;
-            return (
-              <div key={faq.q} className="pg-card" style={{ overflow: 'hidden' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.9rem' }}>
                 <button
                   type="button"
-                  onClick={() => setOpenFaq(isOpen ? null : idx)}
+                  onClick={() => handleSendToClassifier(selectedPattern.sample)}
+                  className="pg-btn pg-btn-ink"
+                  style={{ fontSize: '0.82rem', padding: '0.52rem 1rem' }}
+                >
+                  <Sparkles size={14} style={{ color: '#f59e0b' }} /> Test in Live Checker
+                </button>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </section>
+
+      {/* FAQ Accordion */}
+      <section id="faq" style={{ maxWidth: '880px', margin: '0 auto', padding: '1rem 1.5rem 3.5rem' }}>
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.1rem', textAlign: 'center' }}>
+          Frequently Asked Questions
+        </h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          {FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q} className="pg-card" style={{ overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? -1 : idx)}
                   style={{
                     width: '100%',
-                    padding: '1.1rem 1.35rem',
-                    background: 'transparent',
-                    border: 'none',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '1rem',
-                    textAlign: 'left',
-                    cursor: 'pointer',
+                    padding: '1rem 1.2rem',
+                    border: 'none',
+                    background: 'transparent',
                     color: 'var(--text-primary)',
-                    fontFamily: 'var(--font-heading)',
-                    fontWeight: 700,
-                    fontSize: '0.98rem',
+                    fontWeight: 600,
+                    fontSize: '0.93rem',
+                    cursor: 'pointer',
+                    textAlign: 'left'
                   }}
                 >
-                  <span>{faq.q}</span>
-                  <motion.span
-                    animate={{ rotate: isOpen ? 180 : 0 }}
-                    transition={{ duration: 0.2 }}
-                    style={{ display: 'inline-flex', color: 'var(--text-muted)', flexShrink: 0 }}
-                  >
-                    <ChevronDown size={18} />
-                  </motion.span>
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    size={17}
+                    style={{
+                      color: 'var(--text-muted)',
+                      transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.16s ease',
+                      flexShrink: 0
+                    }}
+                  />
                 </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: 'auto', opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                      style={{ overflow: 'hidden' }}
-                    >
-                      <div style={{ padding: '0 1.35rem 1.15rem', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                        {faq.a}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {isOpen && (
+                  <div style={{ padding: '0 1.2rem 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                    {item.a}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* Bottom CTA Banner */}
-      <section style={{ maxWidth: '1240px', width: '100%', margin: '0 auto 3.5rem', padding: '0 1.5rem' }}>
+      {/* Bottom Obsidian CTA */}
+      <footer style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 1.5rem 3rem' }}>
         <div
-          className="pg-card"
           style={{
-            padding: '2.5rem 2rem',
-            background: 'var(--accent-gradient)',
-            color: '#ffffff',
-            border: 'none',
+            borderRadius: '16px',
+            background: '#13151b',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            padding: '2.2rem 1.8rem',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '1.5rem',
-            boxShadow: 'var(--shadow-lg)',
+            gap: '1.25rem',
+            color: '#f3f4f6'
           }}
         >
-          <div style={{ maxWidth: '580px' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: 700, opacity: 0.9, marginBottom: '0.5rem' }}>
-              <Layers size={15} /> READY TO INSPECT YOUR WEB TRAFFIC?
+          <div>
+            <div className="mono" style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 700, marginBottom: '0.35rem' }}>
+              BROWSE WITH CONFIDENCE
             </div>
-            <h2 style={{ fontSize: 'clamp(1.5rem, 2.8vw, 2rem)', fontWeight: 800, color: '#ffffff', marginBottom: '0.45rem' }}>
-              Open the UX Trust Analytics Console
-            </h2>
-            <p style={{ fontSize: '0.95rem', opacity: 0.92, lineHeight: 1.5 }}>
-              View domain risk leaderboards, explore historical flagged copy, and monitor live scans in one clean workspace.
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', margin: '0 0 0.35rem', color: '#ffffff' }}>
+              Keep track of tricky websites every time you shop
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: '#a1a7b3' }}>
+              Sign in to see website safety scores, browse saved warnings, and download your reports.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => navigate('/login')}
-            className="pg-btn"
-            style={{
-              background: '#ffffff',
-              color: '#312e81',
-              padding: '0.85rem 1.5rem',
-              fontSize: '0.95rem',
-              fontWeight: 700,
-              boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            }}
+          <Link
+            to={user ? '/overview' : '/login'}
+            className="pg-btn pg-btn-primary"
+            style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
           >
-            Go to Dashboard <ArrowRight size={17} />
-          </button>
+            {user ? 'Go to Dashboard' : 'Sign In to Console'} <ArrowRight size={16} />
+          </Link>
         </div>
-      </section>
-
-      {/* Footer */}
-      <footer
-        style={{
-          marginTop: 'auto',
-          borderTop: '1px solid var(--border-subtle)',
-          padding: '1.5rem',
-          textAlign: 'center',
-          fontSize: '0.84rem',
-          color: 'var(--text-muted)',
-        }}
-      >
-        PatternGuard • AI-Powered Dark Pattern Detection & Ethical UX Analytics
       </footer>
     </div>
   );
 }
+
+export default Landing;

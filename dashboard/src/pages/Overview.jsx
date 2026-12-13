@@ -1,427 +1,385 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Search,
-  ShieldAlert,
   Globe,
-  TrendingUp,
-  ArrowUpRight,
-  ExternalLink,
-  AlertTriangle,
-  Clock,
+  ShieldAlert,
+  Activity,
+  BarChart3,
+  ArrowRight,
+  Copy,
+  Check,
   RefreshCw,
+  Filter
 } from 'lucide-react';
+import { getOverviewStats } from '../api/dashboard.api';
 import { TrendsLineChart } from '../components/Charts/TrendsLineChart';
 import { ScanRatioPieChart } from '../components/Charts/ScanRatioPieChart';
-import { getOverviewStats } from '../api/dashboard.api';
-import { inferCategoryFromText } from '../api/client';
 
-function AnimatedNumber({ value }) {
-  const [display, setDisplay] = useState(0);
-
-  useEffect(() => {
-    const target = Number(value) || 0;
-    if (target === 0) {
-      setDisplay(0);
-      return;
-    }
-    const duration = 500;
-    const startTime = performance.now();
-    let frameId;
-
-    const tick = (now) => {
-      const progress = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(target * eased));
-      if (progress < 1) frameId = requestAnimationFrame(tick);
-    };
-
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [value]);
-
-  return <>{display.toLocaleString()}</>;
+function riskBadgeClass(score) {
+  if (score >= 70) return 'pg-badge pg-badge-danger';
+  if (score >= 35) return 'pg-badge pg-badge-warning';
+  return 'pg-badge pg-badge-success';
 }
 
-export const Overview = () => {
-  const navigate = useNavigate();
+export function Overview() {
+  const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [stats, setStats] = useState({
-    totalScans: 0,
-    totalDetections: 0,
-    totalWebsitesScanned: 0,
-    highRiskWebsites: 0,
-    topPatternTypes: [],
-    recentActivity: [],
-  });
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [copiedId, setCopiedId] = useState('');
 
-  const fetchOverview = async () => {
+  const loadData = async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await getOverviewStats();
-      if (!data) return;
-
-      const summary = data.summary || {};
-      const rawRecent = data.recentDetections || [];
-      setStats({
-        totalScans: summary.totalScansPerformed ?? 0,
-        totalDetections: summary.totalDarkPatternsDetected ?? 0,
-        totalWebsitesScanned: summary.totalWebsitesScanned ?? 0,
-        highRiskWebsites: summary.highRiskWebsitesCount ?? 0,
-        topPatternTypes: data.topPatternTypes || [],
-        recentActivity: rawRecent.map((act) => ({
-          id: act._id || act.id,
-          domain: act.websiteId?.domain || 'unknown',
-          snippet: act.snippetText || '',
-          patternType:
-            act.patternType && act.patternType !== 'dark-pattern'
-              ? act.patternType
-              : inferCategoryFromText(act.snippetText),
-          confidence: Number(act.confidence ?? 0),
-          timestamp: act.createdAt,
-          url: act.sourceUrl || '#',
-        })),
-      });
+      const res = await getOverviewStats();
+      setStats(res);
     } catch (err) {
-      console.error('Failed to fetch overview data:', err);
-      setError(
-        err.friendlyMessage ||
-          err.response?.data?.error?.message ||
-          'Failed to fetch overview telemetry from backend.'
-      );
+      setError(err.friendlyMessage || 'Could not load overview metrics from backend.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchOverview();
+    loadData();
   }, []);
 
-  const detectionRate = ((stats.totalDetections / Math.max(1, stats.totalScans)) * 100).toFixed(1);
-  const maxPatternCount = Math.max(1, ...stats.topPatternTypes.map((p) => p.count || 0));
+  const summary = stats?.summary || {};
+  const topPatterns = stats?.topPatternTypes || [];
+  const recentDetections = stats?.recentDetections || [];
+
+  const filteredDetections = selectedCategory
+    ? recentDetections.filter((d) => (d.patternType || 'Unknown') === selectedCategory)
+    : recentDetections;
+
+  const maxCategoryCount = Math.max(1, ...topPatterns.map((p) => p.count || 0));
+
+  const handleCopySnippet = async (id, text) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(''), 1500);
+    } catch {
+      // Clipboard unsupported
+    }
+  };
 
   const kpis = [
     {
-      label: 'Total Snippets Scanned',
-      value: stats.totalScans,
-      hint: `${stats.totalWebsitesScanned} unique domains monitored`,
-      icon: Search,
-      color: '#4f46e5',
-    },
-    {
-      label: 'Dark Patterns Flagged',
-      value: stats.totalDetections,
-      hint: `${detectionRate}% manipulation density`,
-      icon: ShieldAlert,
-      color: '#e11d48',
-    },
-    {
-      label: 'Websites Tracked',
-      value: stats.totalWebsitesScanned,
-      hint: `${stats.highRiskWebsites} flagged with active threats`,
+      label: 'Websites Checked',
+      value: summary.totalWebsitesScanned ?? 0,
+      sub: 'Tracked across your browser scans',
       icon: Globe,
-      color: '#0891b2',
+      tone: 'var(--accent-secondary)'
     },
     {
-      label: 'High-Risk Domains',
-      value: stats.highRiskWebsites,
-      hint: 'Click to open risk leaderboard',
-      icon: TrendingUp,
-      color: '#d97706',
-      onClick: () => navigate('/website-scores'),
+      label: 'High Risk Websites',
+      value: summary.highRiskWebsitesCount ?? 0,
+      sub: 'Sites with frequent tricky wording',
+      icon: ShieldAlert,
+      tone: 'var(--status-danger)'
     },
+    {
+      label: 'Tricks Caught',
+      value: summary.totalDarkPatternsDetected ?? 0,
+      sub: `${(summary.totalScansPerformed ?? 0).toLocaleString()} items checked in total`,
+      icon: Activity,
+      tone: 'var(--accent-primary)'
+    },
+    {
+      label: 'Average Risk Score',
+      value: `${Math.round(summary.averageRiskScore ?? 0)} / 100`,
+      sub: 'Overall trick level across sites',
+      icon: BarChart3,
+      tone: 'var(--status-warning)'
+    }
   ];
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-      style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
-    >
-      {/* Clean Welcome Strip */}
-      <div
-        className="pg-card"
-        style={{
-          padding: '1.4rem 1.65rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '1rem',
-          background: 'linear-gradient(120deg, var(--bg-surface) 0%, var(--accent-primary-soft) 100%)',
-        }}
-      >
-        <div>
-          <span className="pg-badge pg-badge-accent" style={{ marginBottom: '0.5rem' }}>
-            Live Telemetry Active
-          </span>
-          <h1 style={{ fontSize: '1.45rem', fontWeight: 800 }}>UX Manipulation Overview</h1>
-          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: '0.2rem' }}>
-            Monitor deceptive UI patterns captured by your extension and live scanner in real time.
-          </p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
+      {/* Top Toolbar */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          LIVE ACTIVITY SUMMARY
         </div>
-
-        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
-          <button type="button" onClick={() => navigate('/history')} className="pg-btn pg-btn-secondary">
-            Browse History <ArrowUpRight size={15} />
-          </button>
-          <button type="button" onClick={() => navigate('/website-scores')} className="pg-btn pg-btn-primary">
-            Risk Leaderboard <ArrowUpRight size={15} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={loadData}
+          disabled={loading}
+          className="pg-btn pg-btn-secondary"
+          style={{ padding: '0.44rem 0.85rem', fontSize: '0.8rem' }}
+        >
+          <RefreshCw size={14} className={loading ? 'pg-spin' : ''} /> Refresh Data
+        </button>
       </div>
 
-      {/* Backend Connection Error Banner */}
       {error && (
         <div
           className="pg-card"
           style={{
-            padding: '1rem 1.25rem',
+            padding: '1rem 1.2rem',
             background: 'var(--status-danger-bg)',
             borderColor: 'var(--status-danger-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
+            color: 'var(--status-danger)',
+            fontSize: '0.88rem'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--status-danger)', fontSize: '0.9rem', fontWeight: 600 }}>
-            <AlertTriangle size={18} />
-            <span>{error}</span>
-          </div>
-          <button type="button" onClick={fetchOverview} className="pg-btn pg-btn-secondary" style={{ padding: '0.45rem 0.85rem', fontSize: '0.82rem' }}>
-            <RefreshCw size={14} /> Retry
-          </button>
+          {error}
         </div>
       )}
 
-      {/* KPI Row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-          gap: '1rem',
-        }}
-      >
-        {kpis.map((kpi) => {
+      {/* KPI Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(225px, 1fr))', gap: '1rem' }}>
+        {kpis.map((kpi, idx) => {
           const Icon = kpi.icon;
           return (
-            <div
+            <motion.div
               key={kpi.label}
-              onClick={kpi.onClick}
-              className={`pg-card ${kpi.onClick ? 'pg-card-interactive' : ''}`}
-              style={{
-                padding: '1.25rem',
-                cursor: kpi.onClick ? 'pointer' : 'default',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.7rem',
-              }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2, delay: idx * 0.04 }}
+              className="pg-card pg-card-interactive"
+              style={{ padding: '1.15rem 1.25rem' }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  {kpi.label}
-                </span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.7rem' }}>
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>{kpi.label}</span>
                 <div
                   style={{
-                    width: '34px',
-                    height: '34px',
-                    borderRadius: '9px',
-                    background: `${kpi.color}18`,
-                    color: kpi.color,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
+                    width: '30px',
+                    height: '30px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-surface-muted)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: kpi.tone
                   }}
                 >
-                  <Icon size={17} />
+                  <Icon size={16} />
                 </div>
               </div>
-
               {loading ? (
-                <div className="pg-skeleton" style={{ height: '32px', width: '90px' }} />
+                <div className="pg-skeleton" style={{ height: '30px', width: '90px' }} />
               ) : (
-                <div style={{ fontSize: '1.85rem', fontWeight: 800, fontFamily: 'var(--font-heading)', lineHeight: 1.1 }}>
-                  <AnimatedNumber value={kpi.value} />
+                <div className="mono" style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.1 }}>
+                  {typeof kpi.value === 'number' ? kpi.value.toLocaleString() : kpi.value}
                 </div>
               )}
-
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{kpi.hint}</div>
-            </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>{kpi.sub}</div>
+            </motion.div>
           );
         })}
       </div>
 
       {/* Charts Row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
-          gap: '1.25rem',
-        }}
-      >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
         <div style={{ gridColumn: 'span 1' }}>
           <TrendsLineChart />
         </div>
         <div>
-          <ScanRatioPieChart totalScans={stats.totalScans} totalDetections={stats.totalDetections} />
+          <ScanRatioPieChart
+            totalScans={summary.totalScansPerformed ?? 0}
+            totalDetections={summary.totalDarkPatternsDetected ?? 0}
+          />
         </div>
       </div>
 
-      {/* Bottom Row: Top Pattern Breakdown + Recent Detections */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
-          gap: '1.25rem',
-        }}
-      >
-        {/* Top Pattern Categories */}
+      {/* Bottom Split: Top Categories (Interactive Filter) + Recent Detections */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+        {/* Left: Interactive Pattern Distribution */}
         <div className="pg-card" style={{ padding: '1.35rem' }}>
-          <div style={{ marginBottom: '1rem' }}>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>Top Detected Categories</h3>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-              Most frequent deceptive tactics observed
-            </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <div>
+              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.04rem', margin: 0, fontWeight: 700 }}>
+                Most Common Tricks
+              </h3>
+              <p style={{ margin: '0.18rem 0 0', fontSize: '0.79rem', color: 'var(--text-muted)' }}>
+                Click any bar to filter recent alerts
+              </p>
+            </div>
+            {selectedCategory && (
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('')}
+                className="pg-btn pg-btn-secondary"
+                style={{ padding: '0.28rem 0.62rem', fontSize: '0.74rem' }}
+              >
+                <Filter size={12} /> Clear
+              </button>
+            )}
           </div>
 
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="pg-skeleton" style={{ height: '32px', width: '100%' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="pg-skeleton" style={{ height: '38px' }} />
               ))}
             </div>
-          ) : stats.topPatternTypes.length === 0 ? (
-            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              No category breakdown available yet.
+          ) : topPatterns.length === 0 ? (
+            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+              No tricks flagged yet. Browse with the Chrome Extension or try the Live Text Checker.
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              {stats.topPatternTypes.slice(0, 6).map((item, idx) => {
-                const name = item.patternType || item.type || 'dark-pattern';
-                const pct = Math.round(((item.count || 0) / maxPatternCount) * 100);
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {topPatterns.map((item) => {
+                const name = item.patternType || 'Unclassified';
+                const pct = Math.max(6, Math.round(((item.count || 0) / maxCategoryCount) * 100));
+                const active = selectedCategory === name;
                 return (
-                  <div key={name + idx}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginBottom: '0.32rem' }}>
-                      <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setSelectedCategory(active ? '' : name)}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '0.65rem 0.8rem',
+                      borderRadius: '9px',
+                      border: '1px solid',
+                      borderColor: active ? 'var(--border-focus)' : 'var(--border-subtle)',
+                      background: active ? 'var(--accent-primary-soft)' : 'var(--bg-surface-subtle)',
+                      cursor: 'pointer',
+                      transition: 'all 0.14s ease'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)' }}>{name}</span>
+                      <span className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
                         {(item.count || 0).toLocaleString()}
                       </span>
                     </div>
-                    <div style={{ height: '7px', borderRadius: '9999px', background: 'var(--bg-surface-muted)', overflow: 'hidden' }}>
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${pct}%` }}
-                        transition={{ duration: 0.5, delay: idx * 0.05 }}
+                    <div style={{ height: '6px', borderRadius: '999px', background: 'var(--bg-surface-muted)', overflow: 'hidden' }}>
+                      <div
                         style={{
+                          width: `${pct}%`,
                           height: '100%',
-                          borderRadius: '9999px',
-                          background: 'var(--accent-gradient)',
+                          background: active ? 'var(--accent-primary)' : '#d97706',
+                          borderRadius: '999px',
+                          transition: 'width 0.3s ease'
                         }}
                       />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           )}
         </div>
 
-        {/* Recent Flagged Snippets */}
-        <div className="pg-card" style={{ padding: '1.35rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+        {/* Right: Recent Flagged Detections */}
+        <div className="pg-card" style={{ padding: '1.35rem', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
             <div>
-              <h3 style={{ fontSize: '1.05rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                <AlertTriangle size={17} color="var(--status-warning)" />
-                Recent Detections
+              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.04rem', margin: 0, fontWeight: 700 }}>
+                Recent Alerts {selectedCategory ? `— ${selectedCategory}` : ''}
               </h3>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                Latest flagged copy across monitored sites
+              <p style={{ margin: '0.18rem 0 0', fontSize: '0.79rem', color: 'var(--text-muted)' }}>
+                Latest misleading wording spotted during your scans
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/history')}
-              className="pg-btn pg-btn-ghost"
-              style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', color: 'var(--accent-primary)' }}
+            <Link
+              to={selectedCategory ? `/history?patternType=${encodeURIComponent(selectedCategory)}` : '/history'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--accent-primary)',
+                textDecoration: 'none'
+              }}
             >
-              View All
-            </button>
+              All Logs <ArrowRight size={14} />
+            </Link>
           </div>
 
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="pg-skeleton" style={{ height: '58px', width: '100%' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="pg-skeleton" style={{ height: '62px' }} />
               ))}
             </div>
-          ) : stats.recentActivity.length === 0 ? (
-            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              No detections logged yet. Try scanning a page or snippet!
+          ) : filteredDetections.length === 0 ? (
+            <div style={{ padding: '2rem 0', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+              {selectedCategory
+                ? `No recent alerts match "${selectedCategory}".`
+                : 'No recent alerts saved yet.'}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              {stats.recentActivity.slice(0, 5).map((act) => (
-                <div
-                  key={act.id}
-                  onClick={() => navigate(`/history?domain=${encodeURIComponent(act.domain)}`)}
-                  style={{
-                    padding: '0.8rem 0.95rem',
-                    borderRadius: '11px',
-                    background: 'var(--bg-surface-muted)',
-                    border: '1px solid transparent',
-                    cursor: 'pointer',
-                    transition: 'border-color 0.16s ease, background-color 0.16s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = 'var(--border-strong)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = 'transparent';
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.3rem' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.84rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      {act.domain} <ExternalLink size={12} color="var(--text-muted)" />
-                    </span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <span className="pg-badge pg-badge-danger" style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem' }}>
-                        {act.patternType}
-                      </span>
-                      <span style={{ fontSize: '0.75rem', fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}>
-                        {Math.round(act.confidence * 100)}%
-                      </span>
-                    </div>
-                  </div>
-                  <p
+              {filteredDetections.slice(0, 6).map((det) => {
+                const domain = det.websiteId?.domain || 'unknown';
+                const riskScore = Math.round(det.websiteId?.riskScore ?? 0);
+                const confPct = Math.round((det.confidence || 0) * 100);
+                return (
+                  <div
+                    key={det._id}
                     style={{
-                      fontSize: '0.82rem',
-                      color: 'var(--text-secondary)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      padding: '0.75rem 0.9rem',
+                      borderRadius: '9px',
+                      background: 'var(--bg-surface-subtle)',
+                      border: '1px solid var(--border-subtle)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.45rem'
                     }}
                   >
-                    "{act.snippet}"
-                  </p>
-                  {act.timestamp && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.71rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                      <Clock size={11} />
-                      {new Date(act.timestamp).toLocaleDateString()}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <Link
+                          to={`/history?domain=${encodeURIComponent(domain)}`}
+                          className="mono"
+                          style={{ fontSize: '0.77rem', fontWeight: 700, color: 'var(--text-primary)', textDecoration: 'none' }}
+                        >
+                          {domain}
+                        </Link>
+                        <span className={riskBadgeClass(riskScore)} style={{ fontSize: '0.66rem', padding: '0.12rem 0.45rem' }}>
+                          {det.patternType || 'Flagged'}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                          {confPct}%
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleCopySnippet(det._id, det.snippetText)}
+                          className="pg-btn pg-btn-ghost"
+                          style={{ padding: '0.22rem', borderRadius: '6px' }}
+                          title="Copy captured text"
+                          aria-label="Copy captured text"
+                        >
+                          {copiedId === det._id ? (
+                            <Check size={13} style={{ color: 'var(--status-success)' }} />
+                          ) : (
+                            <Copy size={13} />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  )}
-                </div>
-              ))}
+                    <p
+                      style={{
+                        margin: 0,
+                        fontSize: '0.83rem',
+                        color: 'var(--text-secondary)',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      &ldquo;{det.snippetText}&rdquo;
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
-};
+}

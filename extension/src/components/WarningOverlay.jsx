@@ -1,19 +1,24 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 /**
  * Isolated Warning Overlay Component mounted inside Shadow DOM
  */
-export const WarningOverlay = ({ snippet, confidence = 0.9, patternType = 'Dark Pattern', onDismiss }) => {
+export const WarningOverlay = ({
+  snippet,
+  confidence = 0.9,
+  patternType = 'Dark Pattern',
+  onDismiss
+}) => {
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) return null;
 
   const confidencePct = Math.round((confidence || 0) * 100);
   const isCritical = confidence >= 0.85;
-  const accentColor = isCritical ? '#e11d48' : '#d97706';
-  const badgeBg = isCritical ? 'rgba(225, 29, 72, 0.14)' : 'rgba(217, 119, 6, 0.14)';
+  const accentColor = isCritical ? '#dc2626' : '#d97706';
+  const badgeBg = isCritical ? 'rgba(220, 38, 38, 0.16)' : 'rgba(217, 119, 6, 0.16)';
   const badgeText = isCritical ? '#fda4af' : '#fcd34d';
-  const badgeBorder = isCritical ? 'rgba(225, 29, 72, 0.35)' : 'rgba(217, 119, 6, 0.35)';
+  const badgeBorder = isCritical ? 'rgba(220, 38, 38, 0.38)' : 'rgba(217, 119, 6, 0.38)';
 
   return (
     <div
@@ -21,12 +26,12 @@ export const WarningOverlay = ({ snippet, confidence = 0.9, patternType = 'Dark 
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         margin: '6px 0',
         padding: '10px 12px',
-        background: '#111827',
-        border: '1px solid rgba(148, 163, 184, 0.22)',
+        background: '#13151b',
+        border: '1px solid rgba(255, 255, 255, 0.14)',
         borderLeft: `4px solid ${accentColor}`,
         borderRadius: '10px',
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
-        color: '#f8fafc',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.38)',
+        color: '#f3f4f6',
         fontSize: '12.5px',
         lineHeight: 1.4,
         display: 'flex',
@@ -34,31 +39,59 @@ export const WarningOverlay = ({ snippet, confidence = 0.9, patternType = 'Dark 
         justifyContent: 'space-between',
         gap: '12px',
         maxWidth: '560px',
-        zIndex: 999999,
+        zIndex: 999999
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '7px',
+            marginBottom: '4px',
+            flexWrap: 'wrap'
+          }}
+        >
           <span
             style={{
-              background: badgeBg,
-              color: badgeText,
-              border: `1px solid ${badgeBorder}`,
-              padding: '2px 8px',
-              borderRadius: '9999px',
+              fontFamily: '"JetBrains Mono", monospace',
               fontSize: '10.5px',
               fontWeight: 700,
-              letterSpacing: '0.02em',
+              letterSpacing: '0.03em',
+              textTransform: 'uppercase',
+              padding: '2px 6px',
+              borderRadius: '5px',
+              background: badgeBg,
+              color: badgeText,
+              border: `1px solid ${badgeBorder}`
             }}
           >
-            {patternType || 'Dark Pattern'}
+            PatternGuard • {patternType}
           </span>
-          <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>
+          <span
+            style={{
+              fontFamily: '"JetBrains Mono", monospace',
+              fontSize: '10.5px',
+              fontWeight: 600,
+              color: '#a1a7b3'
+            }}
+          >
             {confidencePct}% confidence
           </span>
         </div>
-        <div style={{ color: '#e2e8f0', fontSize: '12px', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          Flagged text: <span style={{ color: '#ffffff', fontStyle: 'italic' }}>"{snippet}"</span>
+
+        <div
+          style={{
+            color: '#e5e7eb',
+            fontSize: '12px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical'
+          }}
+        >
+          &ldquo;{snippet}&rdquo;
         </div>
       </div>
 
@@ -66,18 +99,18 @@ export const WarningOverlay = ({ snippet, confidence = 0.9, patternType = 'Dark 
         type="button"
         onClick={() => {
           setDismissed(true);
-          if (onDismiss) onDismiss();
+          if (typeof onDismiss === 'function') onDismiss();
         }}
         style={{
           background: 'rgba(255, 255, 255, 0.08)',
-          border: '1px solid rgba(255, 255, 255, 0.16)',
-          color: '#e2e8f0',
-          padding: '5px 10px',
+          border: '1px solid rgba(255, 255, 255, 0.14)',
+          color: '#f3f4f6',
           borderRadius: '7px',
+          padding: '4px 9px',
           fontSize: '11px',
           fontWeight: 600,
           cursor: 'pointer',
-          flexShrink: 0,
+          flexShrink: 0
         }}
       >
         Dismiss
