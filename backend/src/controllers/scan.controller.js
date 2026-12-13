@@ -5,15 +5,39 @@ const Detection = require('../models/Detection');
 
 const getCategoryForSnippet = (snippet) => {
   const lower = snippet?.toLowerCase() || '';
-  if (lower.includes('risk') || lower.includes('no thanks') || lower.includes('prefer')) return 'Confirmshaming';
-  if (lower.includes('warranty') || lower.includes('basket') || lower.includes('add')) return 'Sneak into Basket';
-  if (lower.includes('left') || lower.includes('stock') || lower.includes('hurry')) return 'Fake Scarcity';
-  if (lower.includes('bill') || lower.includes('recur') || lower.includes('subscribe') || lower.includes('try free')) return 'Subscription Trap';
-  if (lower.includes('fee') || lower.includes('charge') || lower.includes('processing')) return 'Hidden Costs';
-  if (lower.includes('close') || lower.includes('switch') || lower.includes('bait')) return 'Bait and Switch';
-  if (lower.includes('other people') || lower.includes('shoppers') || lower.includes('social proof') || lower.includes('looking at')) return 'Fake Social Proof';
-  if (lower.includes('popup') || lower.includes('nag')) return 'Nagging';
-  if (lower.includes('preselected') || lower.includes('default') || lower.includes('pre-ticked')) return 'Preselection';
+  if (lower.includes('risk') || lower.includes('no thanks') || lower.includes('prefer') || lower.includes('hate saving') || lower.includes('miss out')) {
+    return 'Confirmshaming';
+  }
+  if (lower.includes('warranty') || lower.includes('basket') || lower.includes('auto-added') || lower.includes('protection')) {
+    return 'Sneak into Basket';
+  }
+  if (lower.includes('left') || lower.includes('stock') || lower.includes('almost gone') || lower.includes('sold out')) {
+    return 'Fake Scarcity';
+  }
+  if (lower.includes('hurry') || lower.includes('timer') || lower.includes('expires') || lower.includes('countdown') || lower.includes('flash') || lower.includes('limited time') || lower.includes('ends in')) {
+    return 'Urgency';
+  }
+  if (lower.includes('bill') || lower.includes('recur') || lower.includes('subscribe') || lower.includes('vip') || lower.includes('try free') || lower.includes('free trial') || lower.includes('auto-renew')) {
+    return 'Subscription Trap';
+  }
+  if (lower.includes('fee') || lower.includes('charge') || lower.includes('processing') || lower.includes('convenience') || lower.includes('surcharge')) {
+    return 'Hidden Costs';
+  }
+  if (lower.includes('other people') || lower.includes('shoppers') || lower.includes('social proof') || lower.includes('looking at') || lower.includes('viewed') || lower.includes('bought this')) {
+    return 'Fake Social Proof';
+  }
+  if (lower.includes('close') || lower.includes('switch') || lower.includes('bait') || lower.includes('jackpot')) {
+    return 'Bait and Switch';
+  }
+  if (lower.includes('popup') || lower.includes('nag')) {
+    return 'Nagging';
+  }
+  if (lower.includes('preselected') || lower.includes('pre-selected') || lower.includes('default') || lower.includes('pre-ticked') || lower.includes('uncheck')) {
+    return 'Preselection';
+  }
+  if (lower.includes('hotline') || lower.includes('cancel by phone') || lower.includes('call to cancel')) {
+    return 'Obstruction';
+  }
   return 'Forced Action';
 };
 
@@ -74,13 +98,17 @@ const handleScan = async (req, res, next) => {
     }
 
     // Format response
-    const results = validPredictions.map((item) => ({
-      text: item.text || item.snippetText || '',
-      snippet: item.text || item.snippetText || '',
-      isDarkPattern: Boolean(item.isDarkPattern),
-      patternType: item.isDarkPattern ? 'dark-pattern' : null,
-      confidence: Number(item.confidence),
-    }));
+    const results = validPredictions.map((item) => {
+      const textSnippet = item.text || item.snippetText || '';
+      const isDark = Boolean(item.isDarkPattern);
+      return {
+        text: textSnippet,
+        snippet: textSnippet,
+        isDarkPattern: isDark,
+        patternType: isDark ? getCategoryForSnippet(textSnippet) : null,
+        confidence: Number(item.confidence),
+      };
+    });
 
     return res.status(200).json({
       domain: website.domain,

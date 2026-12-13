@@ -1,756 +1,627 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  Shield, 
-  ArrowRight, 
-  ChevronDown, 
-  Info, 
-  TrendingUp, 
-  Chrome, 
-  HelpCircle,
-  Mail,
-  Github
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  ShieldAlert,
+  ArrowRight,
+  Cpu,
+  Eye,
+  Database,
+  SlidersHorizontal,
+  ChevronDown,
+  Sparkles,
+  Layers,
+  CheckCircle2
 } from 'lucide-react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useAuth } from '../context/AuthContext';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { CheckoutSimulator } from '../components/CheckoutSimulator';
+import { LiveScannerWidget } from '../components/LiveScannerWidget';
 
-// Register GSAP plugins
-gsap.registerPlugin(ScrollTrigger);
-
-// Lazy load the 3D Hero Scene
-const SceneRoot = React.lazy(() => import('../components/landing/SceneRoot'));
-
-// 10 Dark Pattern Categories Taxonomy
-const CATEGORIES = [
+const PATTERN_GUIDE = [
   {
-    name: 'Scarcity',
-    example: 'Only 2 items left in stock!',
-    desc: 'Creating false impressions of limited availability to force premature purchasing decisions.'
-  },
-  {
-    name: 'Urgency',
-    example: 'Deal expires in 05:00 minutes!',
-    desc: 'Imposing artificial time limits to induce panic and skip critical deliberation.'
+    name: 'Fake Scarcity',
+    severity: 'High Risk',
+    sample: 'Hurry! Only 1 room left at this price — 19 people looking right now!',
+    impact: 'Shows fake low-stock messages so you feel rushed to buy before comparing prices.',
+    mitigation: 'Check whether inventory counts persist or reset on page refresh.'
   },
   {
     name: 'Confirmshaming',
-    example: 'No thanks, I hate saving money',
-    desc: 'Manipulating choices by emotionally pairing the opt-out option with verbal shame.'
-  },
-  {
-    name: 'Sneaking',
-    example: 'VIP protection club pre-selected',
-    desc: 'Quietly adding items to carts or checkouts without explicit, conscious user intent.'
+    severity: 'Medium Risk',
+    sample: 'No thanks, I prefer paying full price and missing out on savings.',
+    impact: 'Uses guilt or awkward wording on the decline button to push you into saying yes.',
+    mitigation: 'Decline buttons should always be phrased neutrally without judgment.'
   },
   {
     name: 'Hidden Costs',
-    example: '$15.00 delivery service fee added at step 4',
-    desc: 'Withholding mandatory fees until the final step of a lengthy transaction process.'
+    severity: 'High Risk',
+    sample: 'Mandatory $14.99 convenience & platform handling fee applied at final step.',
+    impact: 'Hides extra fees until the very last checkout step after you have entered your details.',
+    mitigation: 'Compare initial product card price against the final payment summary.'
   },
   {
-    name: 'Forced Continuity',
-    example: 'Free trial rolls into monthly $49 subscription',
-    desc: 'Charging silent, recurring subscription fees after a free trial without active notifications.'
+    name: 'Preselection',
+    severity: 'Medium Risk',
+    sample: 'Include Priority Damage Shield (+$18.99/mo auto-renewing warranty)',
+    impact: 'Ticks paid extras for you automatically hoping you will not notice before paying.',
+    mitigation: 'Inspect every checkbox and toggle state before submitting any form.'
+  },
+  {
+    name: 'Urgency',
+    severity: 'Medium Risk',
+    sample: 'Flash Deal expires in 02:14 — claim your discount before timer hits zero!',
+    impact: 'Forces rushed checkout decisions through arbitrary or looping timers.',
+    mitigation: 'Wait out short timers or open in a private window to spot resets.'
+  },
+  {
+    name: 'Subscription Trap',
+    severity: 'High Risk',
+    sample: 'Start $1 trial — automatically converts to $49/mo unless canceled via phone.',
+    impact: 'Makes signing up single-click while burying cancellation behind support friction.',
+    mitigation: 'Verify cancellation path exists online before entering billing details.'
+  },
+  {
+    name: 'Sneak into Basket',
+    severity: 'High Risk',
+    sample: 'Added Gift Wrap & Express Protection Bundle ($12.00) to your order.',
+    impact: 'Injects unrequested items directly into the shopping cart silently.',
+    mitigation: 'Audit itemized cart line-items before proceeding to final checkout.'
   },
   {
     name: 'Obstruction',
-    example: 'Call our hotline on weekdays to cancel subscription',
-    desc: 'Making it deliberately hard to cancel services or opt-out compared to signing up.'
-  },
-  {
-    name: 'Misdirection',
-    example: 'Huge green button for "Accept All", tiny grey text for "Decline"',
-    desc: 'Using visual hierarchy to guide users toward options that benefit the site over the user.'
-  },
-  {
-    name: 'Social Proof',
-    example: '412 other buyers are looking at this hotel now',
-    desc: 'Faking or inflating statistics about other users’ behavior to manufacture social pressure.'
-  },
-  {
-    name: 'Fake Countdown',
-    example: 'Hurry, sale ends in 02:00 (resets on refresh)',
-    desc: 'Displaying timers that pretend to run out but reset automatically when refreshed.'
+    severity: 'Medium Risk',
+    sample: 'Manage cookie preferences across 140 vendor toggles individually.',
+    impact: 'Gives one big "Accept All" button while hiding or complicating the way to say no.',
+    mitigation: 'Look for Reject All controls or reject tracking categories once.'
   }
 ];
 
-// Product Benefits
-const BENEFITS = [
+const ARCHITECTURE_PILLARS = [
   {
-    title: 'Real-Time Neural Detection',
-    subtitle: 'Scans pages as you browse',
-    desc: 'Unlike static, blind domain blocklists, our system dynamically analyzes DOM text nodes as they render, flagging threats on SPAs and modern web apps automatically.',
-    gradient: 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.2) 0%, #070a13 70%)'
+    icon: Cpu,
+    title: 'Smart Language Detection',
+    desc: 'Reads buttons, popups, and checkout banners in context to spot wording designed to pressure or trick you.'
   },
   {
-    title: 'Probability Confidence Scoring',
-    subtitle: 'Explainable neural predictions',
-    desc: 'Every scanned element receives a localized classification probability from our DistilBERT model, so you see exactly how certain the detector is before choosing to dismiss a warning.',
-    gradient: 'radial-gradient(circle at 50% 50%, rgba(6, 182, 212, 0.2) 0%, #070a13 70%)'
+    icon: SlidersHorizontal,
+    title: 'Skips Normal Prices & Counts',
+    desc: 'Ignores everyday prices, product ratings, and genuine details so normal shopping stays completely distraction-free.'
   },
   {
-    title: 'Visual In-Context Highlighting',
-    subtitle: 'Points out the exact manipulator',
-    desc: 'Warnings are not hidden inside extension panels. They mount directly inside the webpage DOM using isolated Shadow roots, ensuring site styling cannot break your alert overlays.',
-    gradient: 'radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.2) 0%, #070a13 70%)'
+    icon: Eye,
+    title: 'Clear On-Page Warnings',
+    desc: 'Places clean alerts directly beside suspicious wording without covering or breaking the page you are reading.'
   },
   {
-    title: '100% Free & Open-Source',
-    subtitle: 'Security you can audit',
-    desc: 'Deceptive design detection requires absolute trust. Our full code stack is auditable, open, and built to keep user data private without silent background tracking.',
-    gradient: 'radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.2) 0%, #070a13 70%)'
+    icon: Database,
+    title: 'Saved Safety History',
+    desc: 'Automatically saves website safety scores and flagged alerts so you can review or export them anytime.'
   }
 ];
 
-// FAQ list
 const FAQS = [
   {
-    q: 'What counts as a dark pattern?',
-    a: 'Dark patterns are user interface designs engineered to trick users into doing things they might not otherwise do, such as signing up for recurring charges, sharing private data, or buying unwanted add-ons.'
+    q: 'How does PatternGuard avoid flagging normal prices or product labels?',
+    a: 'PatternGuard automatically skips everyday store info like prices, delivery dates, and review counts, and only raises an alert when it is confident the wording is trying to rush or mislead you.'
   },
   {
-    q: 'How accurate is the neural detection system?',
-    a: 'The system uses a fine-tuned DistilBERT NLP model that scores web text snippets based on patterns identified in our training datasets. While it offers high precision, it currently operates as a binary classifier, flags are further evaluated in context by our localized heuristics.'
+    q: 'Are the dashboard stats and website safety scores live?',
+    a: 'Yes. Every chart, safety score, and alert log is updated live from your actual browser scans and saved history.'
   },
   {
-    q: 'Does the extension slow down browsing?',
-    a: 'No. The DOM crawling code uses a debounced MutationObserver (waiting 800ms for page layout to settle) before running. Scans are optimized and execute asynchronously so web rendering remains smooth.'
-  },
-  {
-    q: 'What data is collected? Is my history sent to the server?',
-    a: 'We respect privacy. Full URLs and entire browsing histories are never tracked. The extension only extracts raw text snippets from the active tab and sends them securely to the classification backend to run the model. If a snippet is classified as clean, it is discarded immediately.'
+    q: 'How do the Chrome Extension and Web Dashboard work together?',
+    a: 'As you browse, the extension checks visible wording on the page, warns you right away if something looks sneaky, and syncs the results to your dashboard.'
   }
 ];
 
-export default function Landing() {
-  const navigate = useNavigate();
-  const [percent, setPercent] = useState(0);
-  const [preloaderDone, setPreloaderDone] = useState(false);
-  const [activeBenefit, setActiveBenefit] = useState(0);
-  const [openFaq, setOpenFaq] = useState(null);
+export function Landing() {
+  const { user } = useAuth();
+  const [heroTool, setHeroTool] = useState('simulator');
+  const [selectedPattern, setSelectedPattern] = useState(PATTERN_GUIDE[0]);
+  const [customTestText, setCustomTestText] = useState('');
+  const [openFaq, setOpenFaq] = useState(0);
 
-  const containerRef = useRef(null);
-  const carouselRef = useRef(null);
-  const benefitsSecRef = useRef(null);
-  const benefitsStickyRef = useRef(null);
-
-  const [isMobile, setIsMobile] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 960);
-    };
-    handleResize();
-    window.addEventListener('resize', handleResize);
-
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mediaQuery.matches);
-    const motionListener = (e) => setReducedMotion(e.matches);
-    mediaQuery.addEventListener('change', motionListener);
-
-    const handleScroll = () => {
-      const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
-      if (totalHeight > 0) {
-        setScrollProgress(window.scrollY / totalHeight);
-      }
-    };
-    window.addEventListener('scroll', handleScroll);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      mediaQuery.removeEventListener('change', motionListener);
-      window.removeEventListener('scroll', handleScroll);
-    };
-  }, []);
-
-  // 1. Preloader ticking counter
-  useEffect(() => {
-    const start = Date.now();
-    const duration = 1200; // 1.2s preloader
-
-    const timer = setInterval(() => {
-      const timePassed = Date.now() - start;
-      const progress = Math.min(1, timePassed / duration);
-      const currentPercent = Math.floor(progress * 100);
-
-      setPercent(currentPercent);
-
-      if (progress === 1) {
-        clearInterval(timer);
-        setTimeout(() => setPreloaderDone(true), 150);
-      }
-    }, 30);
-
-    return () => clearInterval(timer);
-  }, []);
-
-  // 2. Scroll Trigger Animations
-  useEffect(() => {
-    if (!preloaderDone) return;
-
-    // Check prefers-reduced-motion
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReducedMotion) {
-      console.log('Reduced motion active. Skipping scroll timeline animations.');
-      return;
-    }
-
-    // Scroll trigger for category horizontal translation
-    const carouselTrack = carouselRef.current;
-    if (carouselTrack) {
-      const scrollWidth = carouselTrack.scrollWidth;
-      const viewportWidth = window.innerWidth;
-      const xDistance = -(scrollWidth - viewportWidth + 80);
-
-      gsap.to(carouselTrack, {
-        x: xDistance,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.category-section',
-          start: 'top top+=80',
-          end: () => `+=${scrollWidth}`,
-          scrub: 1,
-          pin: true,
-          anticipatePin: 1,
-          onUpdate: (self) => {
-            const cards = carouselTrack.querySelectorAll('.category-card');
-            const center = window.innerWidth / 2;
-            cards.forEach((card) => {
-              const rect = card.getBoundingClientRect();
-              const cardCenter = rect.left + rect.width / 2;
-              const deltaX = cardCenter - center;
-              
-              // Angle rotation based on distance from center (curving arc)
-              const rotationY = Math.max(-40, Math.min(40, (deltaX / center) * 32));
-              // Push cards slightly backward on the Z-axis as they move away from the center
-              const translateZ = Math.max(-200, -Math.abs(deltaX / center) * 150);
-              // Scale down side cards
-              const scale = Math.max(0.78, 1 - Math.abs(deltaX / center) * 0.22);
-              // Apply CSS blur for fake depth of field
-              const blur = Math.min(4, Math.abs(deltaX / center) * 3);
-              
-              card.style.transform = `perspective(1000px) rotateY(${rotationY}deg) translateZ(${translateZ}px) scale(${scale})`;
-              card.style.filter = `blur(${blur}px)`;
-              card.style.opacity = Math.max(0.45, 1 - Math.abs(deltaX / center) * 0.45);
-            });
-          }
-        }
-      });
-    }
-
-    // Scroll trigger for Benefits Section
-    const benefitsSticky = benefitsStickyRef.current;
-    const benefitsSection = benefitsSecRef.current;
-    if (benefitsSticky && benefitsSection) {
-      ScrollTrigger.create({
-        trigger: benefitsSection,
-        start: 'top top',
-        end: 'bottom bottom',
-        pin: benefitsSticky,
-        pinSpacing: false,
-        onUpdate: (self) => {
-          const progress = self.progress;
-          const slideCount = BENEFITS.length;
-          const activeIndex = Math.min(
-            slideCount - 1,
-            Math.floor(progress * slideCount)
-          );
-          setActiveBenefit(activeIndex);
-        }
-      });
-    }
-
-    return () => {
-      ScrollTrigger.getAll().forEach(t => t.kill());
-    };
-  }, [preloaderDone]);
-
-  const toggleFaq = (index) => {
-    setOpenFaq(openFaq === index ? null : index);
+  const handleSendToClassifier = (sampleText) => {
+    setCustomTestText(sampleText);
+    setHeroTool('classifier');
+    document.getElementById('interactive-studio')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  const staticMockup = (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', width: '100%' }}>
-      <div 
-        className="glass-panel" 
-        style={{ 
-          width: '100%', 
-          maxWidth: '450px', 
-          borderRadius: '16px', 
-          overflow: 'hidden',
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6), 0 0 40px rgba(139, 92, 246, 0.15)',
-          border: '1px solid rgba(255,255,255,0.06)',
-          background: 'rgba(13, 21, 39, 0.95)',
+  return (
+    <div style={{ minHeight: '100vh', color: 'var(--text-primary)', position: 'relative', zIndex: 1 }}>
+      {/* Top Navbar */}
+      <header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          background: 'var(--bg-glass)',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          borderBottom: '1px solid var(--border-subtle)'
         }}
       >
-        {/* Window header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.75rem 1rem', borderBottom: '1px solid rgba(255, 255, 255, 0.05)', background: 'rgba(7, 10, 19, 0.4)' }}>
-          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ff5f56' }} />
-          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ffbd2e' }} />
-          <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#27c93f' }} />
-          <div style={{ flex: 1, textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-secondary)', fontFamily: 'monospace', background: 'rgba(0,0,0,0.2)', borderRadius: '4px', padding: '0.15rem 0' }}>
-            checkout-portal.io
-          </div>
-        </div>
-        {/* Mock Page Content */}
-        <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', position: 'relative' }}>
-          <div style={{ height: '14px', width: '40%', background: 'rgba(255,255,255,0.1)', borderRadius: '4px' }} />
-          <div style={{ height: '32px', width: '90%', background: 'rgba(255,255,255,0.15)', borderRadius: '6px' }} />
-          <div style={{ height: '14px', width: '70%', background: 'rgba(255,255,255,0.08)', borderRadius: '4px' }} />
-          
-          {/* Pinned Scanning Overlay element */}
-          <div style={{ 
-            position: 'relative', 
-            padding: '1rem', 
-            borderRadius: '8px', 
-            border: '1px solid rgba(244, 63, 94, 0.4)', 
-            background: 'rgba(244, 63, 94, 0.06)',
-            overflow: 'hidden'
-          }}>
-            {/* Warning Scanline Sweep */}
-            <div style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100%',
-              height: '2px',
-              background: '#f43f5e',
-              boxShadow: '0 0 10px #f43f5e',
-              animation: 'scanline-sweep 2.5s infinite linear'
-            }} />
-            
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-              <Shield size={14} color="#f43f5e" style={{ margin: '0' }} />
-              <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#f43f5e', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Deceptive Text Node Flagged
-              </span>
-            </div>
-            <div style={{ fontSize: '0.85rem', color: '#fda4af', fontWeight: 500, fontStyle: 'italic' }}>
-              "No thanks, I prefer risking my baggage without travel protection insurance."
-            </div>
-          </div>
-
-          <div style={{ height: '40px', width: '100%', background: 'rgba(139, 92, 246, 0.2)', border: '1px solid rgba(139,92,246,0.3)', borderRadius: '8px', marginTop: '1rem' }} />
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <>
-      {/* 1. PRELOADER */}
-      {!preloaderDone && (
-        <div className="preloader">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-            <div style={{ width: '48px', height: '48px', borderRadius: '12px', background: 'linear-gradient(135deg, #8b5cf6, #06b6d4)', display: 'flex', alignItems: 'center', justifycontent: 'center', boxShadow: '0 0 25px rgba(139,92,246,0.5)' }}>
-              <Shield size={28} color="#ffffff" style={{ margin: '0 auto' }} />
-            </div>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900, fontFamily: 'var(--font-heading)' }}>
-              DARK PATTERN <span className="gradient-text">DETECTOR</span>
-            </span>
-          </div>
-          <div style={{ width: '200px', height: '2px', background: 'rgba(255,255,255,0.05)', borderRadius: '2px', overflow: 'hidden', position: 'relative' }}>
-            <div style={{ height: '100%', width: `${percent}%`, background: 'linear-gradient(90deg, #8b5cf6, #06b6d4)', transition: 'width 0.05s linear' }} />
-          </div>
-          <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.8rem', fontFamily: 'monospace' }}>
-            Telemetry Core Loaded: {percent}%
-          </span>
-        </div>
-      )}
-
-      {/* LANDING CONTENT */}
-      <div className="landing-container" ref={containerRef}>
-        
-        {/* Fractal SVG noise overlay */}
-        <div className="landing-noise-overlay" />
-
-        {/* Global fixed scroll-driven 3D WebGL world */}
-        {!reducedMotion && preloaderDone && (
-          <React.Suspense fallback={null}>
-            <SceneRoot 
-              scrollProgress={scrollProgress} 
-              activeBenefit={activeBenefit} 
-              onDismiss={() => alert('Mock Scan Refreshed: Site verified as resolved.')} 
-            />
-          </React.Suspense>
-        )}
-
-        {/* Header/Nav */}
-        <header className="landing-header">
-          <a href="#" className="logo-container">
-            <Shield size={24} className="pulse-glow" style={{ color: 'var(--accent-purple)' }} />
-            <span>Dark Pattern <span className="gradient-text">Detector</span></span>
-          </a>
-          <nav className="nav-links">
-            <a href="#categories" className="nav-link">Categories</a>
-            <a href="#why" className="nav-link">Features</a>
-            <a href="#faq" className="nav-link">FAQ</a>
-            <button 
-              onClick={() => navigate('/login')}
-              className="cyber-button cyber-button-outline"
-              style={{ padding: '0.45rem 1.2rem', fontSize: '0.85rem' }}
+        <div
+          style={{
+            maxWidth: '1280px',
+            margin: '0 auto',
+            padding: '0.85rem 1.5rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1rem'
+          }}
+        >
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '0.68rem', textDecoration: 'none' }}>
+            <div
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: 'var(--accent-ink)',
+                border: '1px solid var(--border-strong)',
+                display: 'grid',
+                placeItems: 'center',
+                color: '#f59e0b'
+              }}
             >
-              Sign In
-            </button>
-            <button 
-              onClick={() => navigate('/login')}
-              className="cyber-button"
-              style={{ padding: '0.45rem 1.2rem', fontSize: '0.85rem' }}
-            >
-              Start Console <ArrowRight size={14} />
-            </button>
+              <ShieldAlert size={19} strokeWidth={2.2} />
+            </div>
+            <div>
+              <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                PatternGuard
+              </div>
+              <div className="mono" style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
+                SAFE BROWSING
+              </div>
+            </div>
+          </Link>
+
+          <nav className="desktop-only" style={{ alignItems: 'center', gap: '1.5rem' }}>
+            <a href="#interactive-studio" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              Checkout Demo
+            </a>
+            <a href="#taxonomy" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              Trick Guide
+            </a>
+            <a href="#faq" style={{ textDecoration: 'none', fontSize: '0.88rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              How It Works
+            </a>
           </nav>
-        </header>
 
-        {/* 2. HERO SECTION */}
-        <section style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 2rem', position: 'relative', overflow: 'hidden' }}>
-          
-          <div style={{ maxWidth: '1200px', width: '100%', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', gap: isMobile ? '2rem' : '4rem', alignItems: 'center', zIndex: 10, position: 'relative', pointerEvents: 'none', textAlign: isMobile ? 'center' : 'left' }}>
-            <div style={{ pointerEvents: 'auto' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.3rem 0.8rem', background: 'rgba(139, 92, 246, 0.15)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 700, color: '#c4b5fd', marginBottom: '1.5rem', textTransform: 'uppercase', letterSpacing: '0.08em', justifyContent: isMobile ? 'center' : 'flex-start', width: 'auto' }}>
-                <TrendingUp size={14} /> Model weights restored & running
-              </div>
-              <h1 style={{ fontSize: isMobile ? '2.5rem' : '3.75rem', fontWeight: 900, lineHeight: 1.05, marginBottom: '1.5rem', letterSpacing: '-0.03em' }}>
-                Reveal the <span className="gradient-text">deceptive designs</span> websites try to hide.
-              </h1>
-              <p style={{ fontSize: '1.1rem', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '2.5rem', maxWidth: '580px', margin: isMobile ? '0 auto 2.5rem' : '0 0 2.5rem' }}>
-                Our Chrome extension uses localized natural language algorithms to scan browser tabs dynamically, highlighting confirmshaming, sneak sub-registrations, and countdown tricks in context.
-              </p>
-              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', justifyContent: isMobile ? 'center' : 'flex-start' }}>
-                <button 
-                  onClick={() => alert('Extension download mock triggered! Connect extension folder locally to scan.')}
-                  className="cyber-button" 
-                  style={{ gap: '0.6rem', padding: '1rem 2rem' }}
-                >
-                  <Chrome size={20} />
-                  Add to Chrome (Free)
-                </button>
-                <button 
-                  onClick={() => navigate('/login')}
-                  className="cyber-button cyber-button-outline" 
-                  style={{ padding: '1rem 2rem' }}
-                >
-                  View Threat Console
-                </button>
-              </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <ThemeToggle />
+            {user ? (
+              <Link to="/overview" className="pg-btn pg-btn-ink" style={{ textDecoration: 'none', padding: '0.52rem 1rem', fontSize: '0.84rem' }}>
+                Open Console <ArrowRight size={15} />
+              </Link>
+            ) : (
+              <Link to="/login" className="pg-btn pg-btn-ink" style={{ textDecoration: 'none', padding: '0.52rem 1rem', fontSize: '0.84rem' }}>
+                Sign In <ArrowRight size={15} />
+              </Link>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Hero Section */}
+      <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '3.25rem 1.5rem 2.75rem' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+            gap: '2.5rem',
+            alignItems: 'center'
+          }}
+        >
+          {/* Left Narrative */}
+          <div>
+            <div
+              className="mono"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.3rem 0.72rem',
+                borderRadius: '999px',
+                background: 'var(--accent-primary-soft)',
+                border: '1px solid var(--status-warning-border)',
+                color: 'var(--accent-primary)',
+                fontSize: '0.73rem',
+                fontWeight: 700,
+                marginBottom: '1.15rem'
+              }}
+            >
+              <Sparkles size={13} /> SMART SHOPPING &amp; BROWSING PROTECTION
             </div>
 
-            {/* Cinematic Browser Mockup / 3D Canvas Projection Slot */}
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: isMobile ? '280px' : '380px', pointerEvents: 'auto' }}>
-              {reducedMotion ? (
-                staticMockup
-              ) : (
-                /* Empty placeholder on desktop so absolute 3D canvas HTML projection floats here. */
-                <div style={{ width: '450px', height: '380px', pointerEvents: 'none' }} className="hero-3d-placeholder" />
-              )}
-            </div>
-          </div>
+            <h1
+              style={{
+                fontFamily: 'var(--font-heading)',
+                fontSize: 'clamp(2.15rem, 4vw, 3.25rem)',
+                fontWeight: 700,
+                lineHeight: 1.07,
+                letterSpacing: '-0.03em',
+                margin: '0 0 1.1rem',
+                color: 'var(--text-primary)'
+              }}
+            >
+              Spot sneaky website tricks before you click.
+            </h1>
 
-          {/* Subtle scroll down indicator */}
-          <div style={{ position: 'absolute', bottom: '2rem', left: '50%', transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-            <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 600 }}>Scroll to Discover</span>
-            <ChevronDown size={18} className="pulse-glow" />
-          </div>
-        </section>
-
-        {/* 3. HORIZONTAL-SCROLL CATEGORIES CAROUSEL */}
-        <section id="categories" className="category-section">
-          <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 2rem', marginBottom: '3rem' }}>
-            <span style={{ color: 'var(--accent-purple)', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Taxonomy Roadmap</span>
-            <h2 style={{ fontSize: '2.5rem', fontWeight: 900, marginTop: '0.5rem' }}>
-              What we are built to catch.
-            </h2>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginTop: '0.8rem', maxWidth: '600px' }}>
-              Deceptive designs manipulate user interfaces to force unintended actions. Our detection framework maps user sites against these 10 industry-standard categories:
+            <p
+              style={{
+                fontSize: '1.03rem',
+                lineHeight: 1.65,
+                color: 'var(--text-secondary)',
+                margin: '0 0 1.65rem',
+                maxWidth: '540px'
+              }}
+            >
+              PatternGuard quietly scans pages as you shop and warns you about fake countdowns, surprise checkout fees, guilt-trip popups, and pre-checked add-ons in real time.
             </p>
-          </div>
 
-          <div className="category-wrapper" style={{ transformStyle: 'preserve-3d', perspective: '1000px' }}>
-            <div className="category-track" ref={carouselRef} style={{ transformStyle: 'preserve-3d' }}>
-              {CATEGORIES.map((cat, i) => {
-                const catColor = `var(--cat-${i + 1})`;
-                return (
-                  <div 
-                    key={i} 
-                    className="category-card"
-                    style={{
-                      border: `1px solid ${catColor}33`,
-                      boxShadow: `0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px ${catColor}08`,
-                      transition: 'border-color 0.4s var(--ease-premium), box-shadow 0.4s var(--ease-premium)',
-                      transformStyle: 'preserve-3d'
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.borderColor = catColor;
-                      e.currentTarget.style.boxShadow = `0 4px 30px rgba(0, 0, 0, 0.4), 0 0 25px ${catColor}33`;
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.borderColor = `${catColor}33`;
-                      e.currentTarget.style.boxShadow = `0 4px 30px rgba(0, 0, 0, 0.4), 0 0 15px ${catColor}08`;
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontSize: '0.7rem', color: catColor, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Category {i + 1}
-                      </span>
-                      <h3 style={{ fontSize: '1.25rem', fontWeight: 800, marginTop: '0.4rem', color: '#ffffff' }}>
-                        {cat.name}
-                      </h3>
-                      <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.8rem', lineHeight: 1.5 }}>
-                        {cat.desc}
-                      </p>
-                    </div>
-                    
-                    <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(255,255,255,0.02)', borderLeft: `3px solid ${catColor}` }}>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Telemetry Example:</div>
-                      <div style={{ fontSize: '0.8rem', color: '#e2e8f0', fontStyle: 'italic', marginTop: '0.2rem' }}>
-                        "{cat.example}"
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* 4. STICKY BENEFITS SECTION */}
-        <section id="why" className="benefits-section" ref={benefitsSecRef} style={{ height: `${BENEFITS.length * 100}vh` }}>
-          <div className="benefits-sticky-container" ref={benefitsStickyRef}>
-            
-            {/* Background Layer with Crossfaded Gradients */}
-            <div 
-              className="benefits-bg-layer" 
-              style={{ background: BENEFITS[activeBenefit].gradient }}
-            />
-
-            <div className="benefits-content-box">
-              
-              {/* Left Column: Visual representations */}
-              <div className="benefit-visual-pane">
-                {BENEFITS.map((benefit, i) => (
-                  <div 
-                    key={i} 
-                    style={{ 
-                      position: 'absolute', 
-                      top: 0, 
-                      left: 0, 
-                      width: '100%', 
-                      height: '100%', 
-                      display: 'flex', 
-                      flexDirection: 'column',
-                      justifyContent: 'center', 
-                      alignItems: 'center',
-                      opacity: activeBenefit === i ? 1 : 0, 
-                      transform: activeBenefit === i ? 'scale(1)' : 'scale(0.95)',
-                      transition: 'opacity 0.6s var(--ease-premium), transform 0.6s var(--ease-premium)',
-                      padding: '2rem'
-                    }}
-                  >
-                    {/* Representing the benefit visually */}
-                    {i === 0 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', width: '80%' }}>
-                        <div style={{ height: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: '5px' }} />
-                        <div style={{ height: '40px', background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.4)', borderRadius: '8px', display: 'flex', alignItems: 'center', padding: '0 1rem', gap: '0.6rem' }}>
-                          <Shield size={16} color="#8b5cf6" />
-                          <span style={{ fontSize: '0.75rem', fontFamily: 'monospace', color: '#c4b5fd' }}>Deep scanning active node...</span>
-                        </div>
-                        <div style={{ height: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: '5px' }} />
-                      </div>
-                    )}
-                    {i === 1 && (
-                      <div style={{ textAlign: 'center' }}>
-                        <span style={{ fontSize: '3rem', fontWeight: 900, color: 'var(--accent-cyan)' }} className="pulse-glow">
-                          98.4%
-                        </span>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.5rem', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                          Neural Classifier Confidence
-                        </div>
-                      </div>
-                    )}
-                    {i === 2 && (
-                      <div style={{ border: '1px dashed rgba(244, 63, 94, 0.4)', padding: '1.5rem', borderRadius: '12px', background: 'rgba(244, 63, 94, 0.05)', width: '80%', textAlign: 'center' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.7rem', color: '#fda4af', border: '1px solid rgba(244, 63, 94, 0.3)', padding: '0.2rem 0.5rem', borderRadius: '4px', marginBottom: '0.5rem', textTransform: 'uppercase' }}>
-                          <Info size={12} /> CONFIRMSHAMING FLAG
-                        </span>
-                        <p style={{ fontSize: '0.9rem', color: '#ffffff', fontStyle: 'italic' }}>
-                          "No, I choose to pay full price."
-                        </p>
-                      </div>
-                    )}
-                    {i === 3 && (
-                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', color: 'var(--accent-emerald)', padding: '0.6rem 1.2rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                        <Github size={20} />
-                        <span style={{ fontSize: '0.85rem', fontWeight: 800, fontFamily: 'monospace' }}>github.com/dark-pattern</span>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Right Column: Descriptions crossfading */}
-              <div className="benefit-detail-slides">
-                {BENEFITS.map((benefit, i) => (
-                  <div 
-                    key={i} 
-                    className={`benefit-slide ${activeBenefit === i ? 'active' : ''}`}
-                  >
-                    <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)', fontWeight: 800 }}>
-                      Differentiator 0{i + 1}
-                    </span>
-                    <h3 style={{ fontSize: '2rem', fontWeight: 800, color: '#ffffff', marginTop: '0.5rem', marginBottom: '0.8rem' }}>
-                      {benefit.title}
-                    </h3>
-                    <p style={{ color: 'var(--accent-purple)', fontSize: '0.95rem', fontWeight: 700, marginBottom: '1rem' }}>
-                      {benefit.subtitle}
-                    </p>
-                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', lineHeight: 1.6 }}>
-                      {benefit.desc}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
+            {/* Primary CTA Buttons */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '2rem' }}>
+              <Link
+                to={user ? '/overview' : '/login'}
+                className="pg-btn pg-btn-primary"
+                style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
+              >
+                {user ? 'Open Dashboard' : 'Get Started Free'} <ArrowRight size={16} />
+              </Link>
+              <a
+                href="#taxonomy"
+                className="pg-btn pg-btn-secondary"
+                style={{ textDecoration: 'none', padding: '0.72rem 1.25rem', fontSize: '0.92rem' }}
+              >
+                Explore Common Tricks
+              </a>
             </div>
 
-            {/* Vertical side dot navigation */}
-            <div className="benefits-nav">
-              {BENEFITS.map((_, i) => (
-                <button
-                  key={i}
-                  className={`benefit-nav-dot ${activeBenefit === i ? 'active' : ''}`}
-                  onClick={() => {
-                    const targetScrollY = benefitsSecRef.current.offsetTop + (i * window.innerHeight);
-                    window.scrollTo({ top: targetScrollY, behavior: 'smooth' });
-                  }}
-                />
+            {/* Compact Summary Strip */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '0.75rem',
+                maxWidth: '520px'
+              }}
+            >
+              {[
+                { label: 'Alert Accuracy', val: 'High Precision' },
+                { label: 'Trick Categories', val: '12 Types' },
+                { label: 'Scan History', val: 'Saved Live' }
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="pg-card"
+                  style={{ padding: '0.75rem 0.9rem', background: 'var(--bg-surface-subtle)' }}
+                >
+                  <div className="mono" style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {stat.val}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)', marginTop: '2px' }}>{stat.label}</div>
+                </div>
               ))}
             </div>
-
-          </div>
-        </section>
-
-        {/* 5. FAQ ACCORDION SECTION */}
-        <section id="faq" style={{ padding: '8rem 2rem', background: '#070a13', borderTop: '1px solid rgba(255,255,255,0.02)' }}>
-          <div style={{ maxWidth: '800px', margin: '0 auto', textAlign: 'center', marginBottom: '4rem' }}>
-            <span style={{ color: 'var(--accent-cyan)', fontSize: '0.85rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em' }}>Frequently Answered</span>
-            <h2 style={{ fontSize: '2.5rem', fontWeight: 900, marginTop: '0.5rem' }}>
-              Common Questions
-            </h2>
           </div>
 
-          <div className="faq-accordion">
-            {FAQS.map((faq, i) => (
-              <div 
-                key={i} 
-                className={`faq-item ${openFaq === i ? 'open' : ''}`}
+          {/* Right Interactive Studio Switcher */}
+          <div id="interactive-studio">
+            <div
+              style={{
+                display: 'inline-flex',
+                gap: '0.35rem',
+                padding: '0.28rem',
+                borderRadius: '10px',
+                background: 'var(--bg-surface-muted)',
+                border: '1px solid var(--border-subtle)',
+                marginBottom: '0.8rem'
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setHeroTool('simulator')}
+                className="pg-btn"
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  fontSize: '0.8rem',
+                  borderRadius: '7px',
+                  background: heroTool === 'simulator' ? 'var(--bg-surface)' : 'transparent',
+                  color: heroTool === 'simulator' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: heroTool === 'simulator' ? 'var(--shadow-xs)' : 'none'
+                }}
               >
-                <button className="faq-trigger" onClick={() => toggleFaq(i)}>
-                  <span className="faq-question">{faq.q}</span>
-                  <ChevronDown size={18} className="faq-icon" />
-                </button>
-                <div 
-                  className="faq-content"
-                  style={{ 
-                    maxHeight: openFaq === i ? '200px' : '0px'
+                <Layers size={14} style={{ color: 'var(--accent-primary)' }} /> Checkout Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeroTool('classifier')}
+                className="pg-btn"
+                style={{
+                  padding: '0.42rem 0.85rem',
+                  fontSize: '0.8rem',
+                  borderRadius: '7px',
+                  background: heroTool === 'classifier' ? 'var(--bg-surface)' : 'transparent',
+                  color: heroTool === 'classifier' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: heroTool === 'classifier' ? 'var(--shadow-xs)' : 'none'
+                }}
+              >
+                <Sparkles size={14} style={{ color: 'var(--accent-primary)' }} /> Live Text Checker
+              </button>
+            </div>
+
+            {heroTool === 'simulator' ? (
+              <CheckoutSimulator />
+            ) : (
+              <LiveScannerWidget initialText={customTestText} />
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Architectural Pillars */}
+      <section style={{ maxWidth: '1280px', margin: '0 auto', padding: '1.5rem 1.5rem 3rem' }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(245px, 1fr))',
+            gap: '1rem'
+          }}
+        >
+          {ARCHITECTURE_PILLARS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div key={item.title} className="pg-card pg-card-interactive" style={{ padding: '1.25rem' }}>
+                <div
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '9px',
+                    background: 'var(--accent-primary-soft)',
+                    border: '1px solid var(--status-warning-border)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: 'var(--accent-primary)',
+                    marginBottom: '0.85rem'
                   }}
                 >
-                  <div className="faq-content-inner">
-                    {faq.a}
+                  <Icon size={18} />
+                </div>
+                <h3 style={{ fontFamily: 'var(--font-heading)', margin: '0 0 0.4rem', fontSize: '0.98rem', fontWeight: 700 }}>
+                  {item.title}
+                </h3>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  {item.desc}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Interactive Pattern Field Guide */}
+      <section id="taxonomy" style={{ maxWidth: '1280px', margin: '0 auto', padding: '2rem 1.5rem 3.5rem' }}>
+        <div style={{ marginBottom: '1.5rem' }}>
+          <span className="mono" style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--accent-primary)', letterSpacing: '0.08em' }}>
+            COMMON TRICKS GUIDE
+          </span>
+          <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.75rem', fontWeight: 700, margin: '0.3rem 0 0.45rem' }}>
+            See how misleading tricks work
+          </h2>
+          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.93rem', maxWidth: '620px' }}>
+            Pick any trick on the left to see an example of how sites use it—and test it right away in our live text checker.
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gap: '1.25rem',
+            alignItems: 'stretch'
+          }}
+        >
+          {/* Left Selector Grid */}
+          <div className="pg-card" style={{ padding: '0.75rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))', gap: '0.45rem' }}>
+            {PATTERN_GUIDE.map((pat) => {
+              const active = selectedPattern.name === pat.name;
+              return (
+                <button
+                  key={pat.name}
+                  type="button"
+                  onClick={() => setSelectedPattern(pat)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.72rem 0.85rem',
+                    borderRadius: '9px',
+                    border: '1px solid',
+                    borderColor: active ? 'var(--border-focus)' : 'var(--border-subtle)',
+                    background: active ? 'var(--accent-primary-soft)' : 'var(--bg-surface-subtle)',
+                    cursor: 'pointer',
+                    transition: 'all 0.14s ease'
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
+                    {pat.name}
+                  </div>
+                  <div
+                    className="mono"
+                    style={{
+                      fontSize: '0.68rem',
+                      marginTop: '3px',
+                      color: pat.severity === 'High Risk' ? 'var(--status-danger)' : 'var(--status-warning)'
+                    }}
+                  >
+                    {pat.severity}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Right Live Breakdown Card */}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={selectedPattern.name}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="pg-card"
+              style={{ padding: '1.45rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1.1rem' }}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', marginBottom: '0.9rem' }}>
+                  <h3 style={{ fontFamily: 'var(--font-heading)', margin: 0, fontSize: '1.25rem', fontWeight: 700 }}>
+                    {selectedPattern.name}
+                  </h3>
+                  <span className={`pg-badge ${selectedPattern.severity === 'High Risk' ? 'pg-badge-danger' : 'pg-badge-warning'}`}>
+                    {selectedPattern.severity}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    padding: '0.9rem 1rem',
+                    borderRadius: '9px',
+                    borderLeft: '4px solid var(--accent-primary)',
+                    background: 'var(--bg-surface-muted)',
+                    marginBottom: '1rem'
+                  }}
+                >
+                  <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginBottom: '0.3rem' }}>
+                    EXAMPLE ON A WEBSITE
+                  </div>
+                  <div style={{ fontSize: '0.93rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    &ldquo;{selectedPattern.sample}&rdquo;
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                      Why it misleads users
+                    </div>
+                    <p style={{ margin: '0.2rem 0 0', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                      {selectedPattern.impact}
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.45rem', marginTop: '0.3rem' }}>
+                    <CheckCircle2 size={16} style={{ color: 'var(--status-success)', flexShrink: 0, marginTop: '2px' }} />
+                    <span style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                      <strong>What to look out for:</strong> {selectedPattern.mitigation}
+                    </span>
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
 
-        {/* 6. FOOTER SECTION */}
-        <footer style={{ padding: '6rem 2rem', background: '#090d19', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-          <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '4rem', alignItems: 'center' }}>
-            
-            {/* Left: Brand + Email capture */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '1rem' }}>
-                <Shield size={24} style={{ color: 'var(--accent-purple)' }} />
-                <span style={{ fontSize: '1.2rem', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                  Dark Pattern <span className="gradient-text">Detector</span>
-                </span>
-              </div>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.5, marginBottom: '2rem', maxWidth: '450px' }}>
-                Shielding users from manipulative designs through lightweight neural text classification and transparent browser telemetry.
-              </p>
-              
-              {/* Email Form */}
-              <form 
-                onSubmit={(e) => { e.preventDefault(); alert('Subscribed to developer notifications!'); }}
-                style={{ display: 'flex', gap: '0.5rem', maxWidth: '400px' }}
-              >
-                <div style={{ position: 'relative', flex: 1 }}>
-                  <Mail size={16} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                  <input 
-                    type="email" 
-                    required 
-                    placeholder="Enter analyst email..." 
-                    className="cyber-input" 
-                    style={{ paddingLeft: '2.5rem', fontSize: '0.85rem' }}
-                  />
-                </div>
-                <button type="submit" className="cyber-button" style={{ padding: '0 1.25rem', fontSize: '0.85rem' }}>
-                  Subscribe
+              <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-subtle)', paddingTop: '0.9rem' }}>
+                <button
+                  type="button"
+                  onClick={() => handleSendToClassifier(selectedPattern.sample)}
+                  className="pg-btn pg-btn-ink"
+                  style={{ fontSize: '0.82rem', padding: '0.52rem 1rem' }}
+                >
+                  <Sparkles size={14} style={{ color: '#f59e0b' }} /> Test in Live Checker
                 </button>
-              </form>
-            </div>
-
-            {/* Right: Quick Links */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
-              <div>
-                <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#ffffff', fontWeight: 800, marginBottom: '1rem' }}>
-                  Platform
-                </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  <a href="#" onClick={(e) => { e.preventDefault(); navigate('/login'); }} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem' }}>Threat Console</a>
-                  <a href="#" onClick={(e) => { e.preventDefault(); alert('Mock install triggered'); }} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem' }}>Chrome Extension</a>
-                  <a href="#" onClick={(e) => { e.preventDefault(); navigate('/login'); }} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem' }}>Sign In / Register</a>
-                </div>
               </div>
-              <div>
-                <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#ffffff', fontWeight: 800, marginBottom: '1rem' }}>
-                  Open Source
-                </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  <a href="https://github.com" target="_blank" rel="noreferrer" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Github size={14} /> Repository
-                  </a>
-                  <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem' }}>Documentation</a>
-                  <a href="#" style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.85rem' }}>Taxonomy Rules</a>
-                </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </section>
+
+      {/* FAQ Accordion */}
+      <section id="faq" style={{ maxWidth: '880px', margin: '0 auto', padding: '1rem 1.5rem 3.5rem' }}>
+        <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.5rem', fontWeight: 700, marginBottom: '1.1rem', textAlign: 'center' }}>
+          Frequently Asked Questions
+        </h2>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          {FAQS.map((item, idx) => {
+            const isOpen = openFaq === idx;
+            return (
+              <div key={item.q} className="pg-card" style={{ overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                    padding: '1rem 1.2rem',
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--text-primary)',
+                    fontWeight: 600,
+                    fontSize: '0.93rem',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>{item.q}</span>
+                  <ChevronDown
+                    size={17}
+                    style={{
+                      color: 'var(--text-muted)',
+                      transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.16s ease',
+                      flexShrink: 0
+                    }}
+                  />
+                </button>
+                {isOpen && (
+                  <div style={{ padding: '0 1.2rem 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                    {item.a}
+                  </div>
+                )}
               </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Bottom Obsidian CTA */}
+      <footer style={{ maxWidth: '1280px', margin: '0 auto', padding: '0 1.5rem 3rem' }}>
+        <div
+          style={{
+            borderRadius: '16px',
+            background: '#13151b',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            padding: '2.2rem 1.8rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '1.25rem',
+            color: '#f3f4f6'
+          }}
+        >
+          <div>
+            <div className="mono" style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 700, marginBottom: '0.35rem' }}>
+              BROWSE WITH CONFIDENCE
             </div>
-
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', margin: '0 0 0.35rem', color: '#ffffff' }}>
+              Keep track of tricky websites every time you shop
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: '#a1a7b3' }}>
+              Sign in to see website safety scores, browse saved warnings, and download your reports.
+            </p>
           </div>
-
-          <div style={{ maxWidth: '1200px', margin: '0 auto', borderTop: '1px solid rgba(255,255,255,0.05)', marginTop: '4rem', paddingTop: '2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-              &copy; 2026 Dark Pattern Detector. All rights reserved. Premium Cinematic Interaction Language.
-            </span>
-            <div style={{ display: 'flex', gap: '1.5rem' }}>
-              <a href="#" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy Policy</a>
-              <a href="#" style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textDecoration: 'none' }}>Terms of Service</a>
-            </div>
-          </div>
-        </footer>
-
-      </div>
-
-      {/* Embedded CSS Keyframes for Scanline effect */}
-      <style>{`
-        @keyframes scanline-sweep {
-          0% { top: 0%; }
-          100% { top: 100%; }
-        }
-      `}</style>
-    </>
+          <Link
+            to={user ? '/overview' : '/login'}
+            className="pg-btn pg-btn-primary"
+            style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
+          >
+            {user ? 'Go to Dashboard' : 'Sign In to Console'} <ArrowRight size={16} />
+          </Link>
+        </div>
+      </footer>
+    </div>
   );
 }
+
+export default Landing;

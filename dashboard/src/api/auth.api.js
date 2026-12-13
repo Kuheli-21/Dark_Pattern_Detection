@@ -31,3 +31,8 @@ export const logoutApi = async () => {
     setAccessToken(null);
   }
 };
+
+export const updateProfileApi = async (name) => {
+  const response = await client.patch('/auth/profile', { name });
+  return response.data;
+};

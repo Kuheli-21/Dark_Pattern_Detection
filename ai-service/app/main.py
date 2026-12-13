@@ -8,7 +8,7 @@ from fastapi.encoders import jsonable_encoder
 from app.utils.config import settings
 from app.utils.logger import logger, request_id_var
 from app.schemas import PredictRequest, PredictResponse, HealthResponse, PredictionResult
-from app.nlp.preprocess import clean_text
+from app.nlp.preprocess import clean_text, is_non_semantic_metadata
 from app.nlp.model import model_manager
 from app.nlp.explain import map_label_to_response
 
@@ -78,6 +78,7 @@ async def predict(payload: PredictRequest):
     raw_snippets = payload.snippets
     
     cleaned_snippets = []
+    metadata_indices = set()
     inference_indices = []
     inference_texts = []
     
@@ -87,6 +88,8 @@ async def predict(payload: PredictRequest):
         
         if cleaned == "":
             continue
+        elif is_non_semantic_metadata(cleaned):
+            metadata_indices.add(idx)
         else:
             inference_indices.append(idx)
             inference_texts.append(cleaned)
@@ -110,6 +113,13 @@ async def predict(payload: PredictRequest):
                 snippet=snippet,
                 label_id=pred_data["label_id"],
                 confidence=pred_data["confidence"],
+                id2label=id2label
+            )
+        elif idx in metadata_indices:
+            res = map_label_to_response(
+                snippet=snippet,
+                label_id=0,
+                confidence=0.99,
                 id2label=id2label
             )
         else:

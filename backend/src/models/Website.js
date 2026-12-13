@@ -78,10 +78,13 @@ websiteSchema.statics.upsertAndRecalculateScore = async function (domain, snippe
     }
   }
 
-  const newScore = Math.min(
-    100,
-    Math.round(((website.totalDetections + PRIOR_DETECTIONS) / (website.totalScans + PRIOR_SCANS)) * 100)
-  );
+  const newScore =
+    website.totalDetections === 0
+      ? 0
+      : Math.min(
+          100,
+          Math.round(((website.totalDetections + PRIOR_DETECTIONS) / (website.totalScans + PRIOR_SCANS)) * 100)
+        );
 
   website.riskScore = newScore;
   await website.save();

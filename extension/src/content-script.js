@@ -2,20 +2,46 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { WarningOverlay } from './components/WarningOverlay';
 
-console.log('🛡️ [Dark Pattern Content Script] Injected & Active');
+console.log('🛡️ [PatternGuard Content Script] Active');
 
 let scanDebounceTimer = null;
-const DEBOUNCE_DELAY_MS = 800;
+const DEBOUNCE_DELAY_MS = 1000;
 
-// Set to keep track of elements that already have warning shadow roots attached
-const injectedElementsMap = new WeakSet();
+let injectedElementsMap = new WeakSet();
+let scannedSnippetsSet = new Set();
+let lastPageKey = getPageKey(window.location.href);
+
+function getPageKey(url) {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return url || '';
+  }
+}
+
+function resetPageTrackingIfNavigated() {
+  const currentKey = getPageKey(window.location.href);
+  if (currentKey !== lastPageKey) {
+    lastPageKey = currentKey;
+    scannedSnippetsSet = new Set();
+    injectedElementsMap = new WeakSet();
+  }
+}
+
+function clearAllOverlays() {
+  document.querySelectorAll('.dark-pattern-shadow-host').forEach((el) => el.remove());
+  injectedElementsMap = new WeakSet();
+  scannedSnippetsSet = new Set();
+}
 
 /**
- * Scrape DOM text nodes recursively excluding scripts, styles, and hidden nodes
+ * Extract unique visible text snippets from the DOM (up to 450 snippets for large pages like Amazon)
  */
 function extractPageTextSnippets() {
   const textSnippets = [];
-  const textNodeMap = new Map(); // Map text string to element node
+  const seenInWalk = new Set();
+  const textNodeMap = new Map();
 
   const walker = document.createTreeWalker(
     document.body || document.documentElement,
@@ -24,19 +50,23 @@ function extractPageTextSnippets() {
       acceptNode: (node) => {
         if (!node || !node.parentElement) return NodeFilter.FILTER_REJECT;
 
-        const tag = node.parentElement.tagName.toUpperCase();
-        if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'OPTION', 'STYLE'].includes(tag)) {
+        const parent = node.parentElement;
+        if (parent.closest('.dark-pattern-shadow-host')) {
           return NodeFilter.FILTER_REJECT;
         }
 
-        // Skip hidden nodes
-        const style = window.getComputedStyle(node.parentElement);
+        const tag = parent.tagName.toUpperCase();
+        if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'INPUT', 'OPTION', 'SVG', 'CANVAS', 'CODE', 'PRE'].includes(tag)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+
+        const style = window.getComputedStyle(parent);
         if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
           return NodeFilter.FILTER_REJECT;
         }
 
-        const trimmed = node.nodeValue.trim();
-        if (trimmed.length < 5) return NodeFilter.FILTER_REJECT; // Skip trivial whitespace
+        const trimmed = node.nodeValue.trim().replace(/\s+/g, ' ');
+        if (trimmed.length < 5 || trimmed.length > 400) return NodeFilter.FILTER_REJECT;
 
         return NodeFilter.FILTER_ACCEPT;
       },
@@ -45,31 +75,73 @@ function extractPageTextSnippets() {
 
   let currentNode;
   while ((currentNode = walker.nextNode())) {
-    const text = currentNode.nodeValue.trim();
-    if (text) {
+    const text = currentNode.nodeValue.trim().replace(/\s+/g, ' ');
+    if (text && !seenInWalk.has(text)) {
+      seenInWalk.add(text);
       textSnippets.push(text);
-      if (!textNodeMap.has(text)) {
-        textNodeMap.set(text, currentNode.parentElement);
-      }
+      textNodeMap.set(text, currentNode.parentElement);
+      if (textSnippets.length >= 450) break;
     }
   }
 
   return { textSnippets, textNodeMap };
 }
 
-/**
- * Trigger DOM scanning and dispatch snippets to service worker background script
- */
-function runDOMScan() {
+function runDOMScan({ force = false, onComplete } = {}) {
   const hostname = window.location.hostname;
   const port = window.location.port;
-  
-  // Exclude the local telemetry dashboard to avoid recursive scanning loops
+
   if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '5173') {
+    if (onComplete) onComplete({ success: false, skipped: true });
     return;
   }
-  
-  // Check if scanner is disabled globally
+
+  resetPageTrackingIfNavigated();
+  if (force) {
+    clearAllOverlays();
+  }
+
+  const executeScan = () => {
+    const { textSnippets, textNodeMap } = extractPageTextSnippets();
+
+    const candidateSnippets = force
+      ? textSnippets
+      : textSnippets.filter((s) => !scannedSnippetsSet.has(s));
+
+    if (candidateSnippets.length === 0) {
+      if (onComplete) onComplete({ success: true, unchanged: true });
+      return;
+    }
+
+    candidateSnippets.forEach((s) => scannedSnippetsSet.add(s));
+
+    const payload = {
+      action: 'SCAN_TEXT',
+      url: window.location.href,
+      domain: window.location.hostname,
+      textSnippets: candidateSnippets,
+      incremental: !force,
+    };
+
+    try {
+      chrome.runtime.sendMessage(payload, (response) => {
+        if (chrome.runtime.lastError) {
+          console.warn('⚠️ Extension runtime message error:', chrome.runtime.lastError.message);
+          if (onComplete) onComplete({ success: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+
+        if (response && response.success && response.data && response.data.results) {
+          handleScanResults(response.data.results, textNodeMap);
+        }
+        if (onComplete) onComplete(response || { success: false });
+      });
+    } catch (err) {
+      console.error('❌ Failed to relay message to background service worker:', err);
+      if (onComplete) onComplete({ success: false, error: err.message });
+    }
+  };
+
   try {
     chrome.storage.local.get(['scannerEnabled'], (result) => {
       if (chrome.runtime.lastError) {
@@ -77,47 +149,16 @@ function runDOMScan() {
         return;
       }
       if (result.scannerEnabled === false) {
-        console.log('🛡️ [Dark Pattern Content Script] Scanner is disabled globally.');
+        if (onComplete) onComplete({ success: false, disabled: true });
         return;
       }
       executeScan();
     });
-  } catch (err) {
+  } catch {
     executeScan();
-  }
-
-  function executeScan() {
-    const { textSnippets, textNodeMap } = extractPageTextSnippets();
-
-    if (textSnippets.length === 0) return;
-
-    const payload = {
-      action: 'SCAN_TEXT',
-      url: window.location.href,
-      domain: window.location.hostname,
-      textSnippets: textSnippets.slice(0, 150), // Send up to 150 candidate snippets per batch
-    };
-
-    try {
-      chrome.runtime.sendMessage(payload, (response) => {
-        if (chrome.runtime.lastError) {
-          console.warn('⚠️ Extension runtime message error:', chrome.runtime.lastError.message);
-          return;
-        }
-
-        if (response && response.success && response.data && response.data.results) {
-          handleScanResults(response.data.results, textNodeMap);
-        }
-      });
-    } catch (err) {
-      console.error('❌ Failed to relay message to background service worker:', err);
-    }
   }
 }
 
-/**
- * Handle scan classification results and mount Shadow DOM React Warning Overlay
- */
 function handleScanResults(results, textNodeMap) {
   results.forEach((res) => {
     if (res.isDarkPattern) {
@@ -130,17 +171,15 @@ function handleScanResults(results, textNodeMap) {
   });
 }
 
-/**
- * Mounts <WarningOverlay /> inside an isolated Shadow Root next to the flagged DOM element
- */
 function injectShadowWarningOverlay(parentElement, snippet, confidence, patternType) {
   try {
+    if (!parentElement || !parentElement.parentNode) return;
+
     const shadowHost = document.createElement('div');
     shadowHost.className = 'dark-pattern-shadow-host';
     shadowHost.style.display = 'block';
     shadowHost.style.clear = 'both';
 
-    // Insert shadow host right after or inside the target parent element
     parentElement.parentNode.insertBefore(shadowHost, parentElement.nextSibling);
 
     const shadowRoot = shadowHost.attachShadow({ mode: 'open' });
@@ -164,25 +203,74 @@ function injectShadowWarningOverlay(parentElement, snippet, confidence, patternT
   }
 }
 
-// Initial DOM scan execution when page finishes loading
-if (document.readyState === 'complete' || document.readyState === 'interactive') {
-  runDOMScan();
-} else {
-  window.addEventListener('DOMContentLoaded', runDOMScan);
-}
+// Guard against duplicate listener registration if injected manually
+if (!window.__patternGuardInjected) {
+  window.__patternGuardInjected = true;
 
-// MutationObserver with 800ms debounce for Single Page Applications (SPAs)
-const observer = new MutationObserver(() => {
-  if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
-  scanDebounceTimer = setTimeout(() => {
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      if (message.action === 'TRIGGER_DOM_SCAN') {
+        runDOMScan({
+          force: true,
+          onComplete: (result) => sendResponse(result),
+        });
+        return true;
+      }
+
+      if (message.action === 'EXTRACT_SNIPPETS') {
+        resetPageTrackingIfNavigated();
+        const { textSnippets } = extractPageTextSnippets();
+        textSnippets.forEach((s) => scannedSnippetsSet.add(s));
+        sendResponse({
+          success: true,
+          url: window.location.href,
+          domain: window.location.hostname,
+          textSnippets,
+        });
+        return false;
+      }
+
+      if (message.action === 'APPLY_SCAN_RESULTS') {
+        clearAllOverlays();
+        const { textNodeMap } = extractPageTextSnippets();
+        if (Array.isArray(message.results)) {
+          handleScanResults(message.results, textNodeMap);
+        }
+        sendResponse({ success: true });
+        return false;
+      }
+
+      if (message.action === 'CLEAR_OVERLAYS') {
+        clearAllOverlays();
+        sendResponse({ success: true });
+        return false;
+      }
+    });
+  }
+
+  if (document.readyState === 'complete' || document.readyState === 'interactive') {
     runDOMScan();
-  }, DEBOUNCE_DELAY_MS);
-});
+  } else {
+    window.addEventListener('DOMContentLoaded', () => runDOMScan());
+  }
 
-if (document.body) {
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-    characterData: true,
+  const observer = new MutationObserver((mutations) => {
+    const onlyShadowHostMutations = mutations.every(
+      (m) => m.target && m.target.classList && m.target.classList.contains('dark-pattern-shadow-host')
+    );
+    if (onlyShadowHostMutations) return;
+
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    scanDebounceTimer = setTimeout(() => {
+      runDOMScan();
+    }, DEBOUNCE_DELAY_MS);
   });
+
+  if (document.body) {
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }
 }

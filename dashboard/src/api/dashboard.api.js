@@ -21,6 +21,16 @@ export const getWebsiteScores = async (params = {}) => {
 };
 
 export const getTrends = async (range = '7d') => {
-  const response = await client.get('/dashboard/trends', { params: { range } });
+  const days = typeof range === 'number' ? range : parseInt(String(range).replace(/\D/g, ''), 10) || 7;
+  const response = await client.get('/dashboard/trends', { params: { days, range } });
+  return response.data;
+};
+
+export const scanSnippets = async ({ url = 'https://live-playground.patternguard.ai', domain = 'live-playground.patternguard.ai', textSnippets = [] }) => {
+  const response = await client.post('/scan', {
+    url,
+    domain,
+    textSnippets,
+  });
   return response.data;
 };

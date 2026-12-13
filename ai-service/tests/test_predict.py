@@ -56,3 +56,26 @@ def test_predict_validation_snippet_length(client):
     response = client.post("/predict", json=payload)
     assert response.status_code == 422
 
+def test_predict_real_world_calibration(client):
+    payload = {
+        "snippets": [
+            "Hurry! Only 2 left in stock - order soon!",
+            "No thanks, I prefer paying full price and missing out on savings.",
+            "5 mins",
+            "Updated 2 hours ago",
+            "Copyright 2026 All rights reserved",
+            "OTP has been sent on registered mobile number XXXXXX7335 along with OTP-ID : 6678",
+            "40% - 70% off",
+            "₹1,499.00",
+            "10 days Returnable",
+            "Customers who viewed this item also viewed",
+        ]
+    }
+    response = client.post("/predict", json=payload)
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert results[0]["isDarkPattern"] is True
+    assert results[1]["isDarkPattern"] is True
+    for clean_res in results[2:]:
+        assert clean_res["isDarkPattern"] is False
+

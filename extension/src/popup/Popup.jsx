@@ -1,340 +1,373 @@
-import React, { useState, useEffect } from 'react';
-import { Shield, ShieldAlert, CheckCircle2, ExternalLink, RefreshCw, AlertTriangle, Eye } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ShieldAlert,
+  ShieldCheck,
+  RefreshCw,
+  ExternalLink,
+  Sun,
+  Moon,
+  Globe,
+  CheckCircle2,
+  Copy,
+  Check
+} from 'lucide-react';
+import './Popup.css';
 
-const getCategoryForSnippet = (snippet) => {
-  const lower = snippet?.toLowerCase() || '';
-  if (lower.includes('risk') || lower.includes('no thanks') || lower.includes('prefer')) {
-    return { name: 'Confirmshaming', color: '#fda4af' };
-  }
-  if (lower.includes('warranty') || lower.includes('basket') || lower.includes('add')) {
-    return { name: 'Sneak into Basket', color: '#fdba74' };
-  }
-  if (lower.includes('left') || lower.includes('stock') || lower.includes('hurry')) {
-    return { name: 'Fake Scarcity', color: '#fcd34d' };
-  }
-  if (lower.includes('bill') || lower.includes('recur') || lower.includes('subscribe') || lower.includes('try free')) {
-    return { name: 'Subscription Trap', color: '#86efac' };
-  }
-  if (lower.includes('fee') || lower.includes('charge') || lower.includes('processing')) {
-    return { name: 'Hidden Costs', color: '#67e8f9' };
-  }
-  if (lower.includes('close') || lower.includes('switch') || lower.includes('bait')) {
-    return { name: 'Bait and Switch', color: '#93c5fd' };
-  }
-  if (lower.includes('other people') || lower.includes('shoppers') || lower.includes('social proof') || lower.includes('looking at')) {
-    return { name: 'Fake Social Proof', color: '#c084fc' };
-  }
-  if (lower.includes('popup') || lower.includes('nag')) {
-    return { name: 'Nagging', color: '#f472b6' };
-  }
-  if (lower.includes('preselected') || lower.includes('default') || lower.includes('pre-ticked')) {
-    return { name: 'Preselection', color: '#fb7185' };
-  }
-  return { name: 'Forced Action', color: '#fb923c' };
-};
+const DASHBOARD_URL = 'http://localhost:5173/overview';
+
+function getRiskClass(score) {
+  if (score >= 70) return 'high';
+  if (score >= 35) return 'medium';
+  return 'low';
+}
 
 export default function Popup() {
-  const [scannerEnabled, setScannerEnabled] = useState(true);
-  const [scanData, setScanData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState('light');
+  const [enabled, setEnabled] = useState(true);
+  const [activeTab, setActiveTab] = useState(null);
+  const [tabScan, setTabScan] = useState(null);
+  const [scanning, setScanning] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [copiedIdx, setCopiedIdx] = useState(-1);
 
   useEffect(() => {
-    // Load stored scan results and scanner configuration
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.get(['activeScan', 'scannerEnabled'], (result) => {
-        if (result.activeScan) {
-          setScanData(result.activeScan);
-        }
-        if (result.scannerEnabled !== undefined) {
-          setScannerEnabled(result.scannerEnabled);
-        }
-        setLoading(false);
-      });
-    } else {
-      // Mock data when viewing standalone popup in dev mode
-      setScanData({
-        domain: 'booking.com',
-        url: 'https://booking.com/hotel/us/grand-resort.html',
-        flaggedCount: 3,
-        websiteRiskScore: 86.5,
-        results: [
-          { snippet: '14 other people are looking at this hotel right now.', isDarkPattern: true, confidence: 0.94 },
-          { snippet: 'Only 1 room left on our site!', isDarkPattern: true, confidence: 0.98 },
-          { snippet: 'Special price expires in 04:32', isDarkPattern: true, confidence: 0.91 },
-        ],
-      });
-      setLoading(false);
-    }
-  }, []);
+    document.documentElement.setAttribute('data-ext-theme', theme);
+  }, [theme]);
 
-  const handleToggleScanner = (checked) => {
-    setScannerEnabled(checked);
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set({ scannerEnabled: checked });
-      // Clear badge immediately when disabling
-      if (!checked && chrome.action) {
-        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-          if (tabs[0]) {
-            chrome.action.setBadgeText({ text: '', tabId: tabs[0].id });
-          }
-        });
+  const loadState = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      setActiveTab(tab || null);
+
+      const storage = await chrome.storage.local.get(['extTheme', 'scannerEnabled', 'scansByTab']);
+      if (storage.extTheme === 'dark' || storage.extTheme === 'light') {
+        setTheme(storage.extTheme);
+      }
+      if (typeof storage.scannerEnabled === 'boolean') {
+        setEnabled(storage.scannerEnabled);
+      }
+
+      if (tab?.id && storage.scansByTab?.[tab.id]) {
+        const stored = storage.scansByTab[tab.id];
+        setTabScan(stored);
+        if (stored.error) setErrorMsg(stored.error);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to inspect active browser tab.');
+    }
+  };
+
+  useEffect(() => {
+    loadState();
+
+    const onChanged = (changes, area) => {
+      if (area !== 'local') return;
+      if (changes.scannerEnabled) {
+        setEnabled(Boolean(changes.scannerEnabled.newValue));
+      }
+      if (changes.scansByTab && activeTab?.id) {
+        const updated = changes.scansByTab.newValue?.[activeTab.id];
+        if (updated) {
+          setTabScan(updated);
+          setErrorMsg(updated.error || '');
+        }
+      }
+    };
+
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, [activeTab?.id]);
+
+  const toggleTheme = async () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    await chrome.storage.local.set({ extTheme: next });
+  };
+
+  const toggleScanner = async () => {
+    const next = !enabled;
+    setEnabled(next);
+    await chrome.storage.local.set({ scannerEnabled: next });
+    if (activeTab?.id) {
+      if (!next) {
+        chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
+      } else if (Array.isArray(tabScan?.results) && tabScan.results.length > 0) {
+        chrome.tabs
+          .sendMessage(activeTab.id, { action: 'APPLY_SCAN_RESULTS', results: tabScan.results })
+          .catch(() => {});
+      } else {
+        handleRescan();
       }
     }
   };
 
-  const handleRescan = () => {
-    setLoading(true);
-    if (typeof chrome !== 'undefined' && chrome.tabs) {
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (tabs[0]) {
-          chrome.tabs.sendMessage(tabs[0].id, { action: 'TRIGGER_DOM_SCAN' }, () => {
-            setTimeout(() => {
-              chrome.storage.local.get(['activeScan'], (res) => {
-                if (res.activeScan) setScanData(res.activeScan);
-                setLoading(false);
-              });
-            }, 600);
-          });
-        }
+  const handleRescan = async () => {
+    if (!activeTab?.id) return;
+    setScanning(true);
+    setErrorMsg('');
+    setSelectedCategory('ALL');
+
+    try {
+      const extractRes = await chrome.tabs.sendMessage(activeTab.id, { action: 'EXTRACT_SNIPPETS' });
+      const snippets = extractRes?.textSnippets || extractRes?.snippets || [];
+      const extractedOk = extractRes?.success ?? extractRes?.ok ?? snippets.length > 0;
+
+      if (!extractedOk || !Array.isArray(snippets) || snippets.length === 0) {
+        setErrorMsg('No checkable text was found on this page.');
+        setScanning(false);
+        return;
+      }
+
+      const scanRes = await chrome.runtime.sendMessage({
+        action: 'SCAN_TEXT',
+        tabId: activeTab.id,
+        url: extractRes.url || activeTab.url,
+        domain: extractRes.domain,
+        textSnippets: snippets,
+        incremental: false
       });
-    } else {
-      setTimeout(() => setLoading(false), 500);
+
+      const ok = scanRes?.success ?? scanRes?.ok;
+      const record = scanRes?.data || scanRes;
+
+      if (!ok || !record) {
+        setErrorMsg(scanRes?.error || 'Could not scan right now. Please make sure PatternGuard is running.');
+      } else {
+        setTabScan(record);
+        setErrorMsg('');
+        if (enabled && Array.isArray(record.results)) {
+          chrome.tabs
+            .sendMessage(activeTab.id, { action: 'APPLY_SCAN_RESULTS', results: record.results })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      setErrorMsg('Unable to scan this tab. Try refreshing the webpage first.');
+    } finally {
+      setScanning(false);
     }
   };
 
-  const openDashboard = () => {
-    if (typeof chrome !== 'undefined' && chrome.tabs) {
-      chrome.tabs.create({ url: 'http://localhost:5173' });
-    } else {
-      window.open('http://localhost:5173', '_blank');
+  const flaggedResults = useMemo(
+    () => (tabScan?.results || []).filter((r) => r.isDarkPattern),
+    [tabScan]
+  );
+
+  const categories = useMemo(() => {
+    const set = new Set();
+    flaggedResults.forEach((r) => {
+      if (r.patternType && r.patternType !== 'dark-pattern') {
+        set.add(r.patternType);
+      } else {
+        set.add('Flagged Pattern');
+      }
+    });
+    return Array.from(set);
+  }, [flaggedResults]);
+
+  const visibleFlagged = useMemo(() => {
+    if (selectedCategory === 'ALL') return flaggedResults;
+    return flaggedResults.filter((r) => {
+      const cat = r.patternType && r.patternType !== 'dark-pattern' ? r.patternType : 'Flagged Pattern';
+      return cat === selectedCategory;
+    });
+  }, [flaggedResults, selectedCategory]);
+
+  const domainName = (() => {
+    if (tabScan?.domain) return tabScan.domain;
+    try {
+      return activeTab?.url ? new URL(activeTab.url).hostname : 'No active domain';
+    } catch {
+      return 'Browser Tab';
+    }
+  })();
+
+  const riskScore = Math.round(tabScan?.websiteRiskScore ?? 0);
+  const riskLevel = getRiskClass(riskScore);
+  const scannedCount = tabScan?.scannedCount ?? 0;
+  const flaggedCount = tabScan?.flaggedCount ?? flaggedResults.length;
+
+  const handleCopy = async (idx, text) => {
+    try {
+      await navigator.clipboard.writeText(text || '');
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(-1), 1300);
+    } catch {
+      // ignore
     }
   };
-
-  const flaggedItems = scanData?.results?.filter((r) => r.isDarkPattern) || [];
-  const riskScore = scanData?.websiteRiskScore || 0;
-  const isHighRisk = riskScore >= 70;
-  const riskColor = isHighRisk ? '#ef4444' : '#10b981';
-  const riskGlow = isHighRisk ? 'rgba(239, 68, 68, 0.25)' : 'rgba(16, 185, 129, 0.2)';
 
   return (
-    <div className="popup-container" style={{ background: 'linear-gradient(180deg, #070a13 0%, #0a0e1a 100%)' }}>
+    <div className="ext-root">
       {/* Header */}
-      <div className="popup-header" style={{ borderBottom: '1px solid rgba(217, 70, 239, 0.2)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              background: 'linear-gradient(135deg, var(--accent-gradient-start, #7c3aed) 0%, var(--accent-gradient-end, #22d3ee) 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 10px rgba(217, 70, 239, 0.4)',
-            }}
+      <header className="ext-header">
+        <div className="ext-brand">
+          <div className="ext-logo-box">
+            <ShieldAlert size={17} strokeWidth={2.2} />
+          </div>
+          <div>
+            <div className="ext-title">PatternGuard</div>
+            <div className="ext-mono ext-subtitle">
+              {enabled ? 'PROTECTION ON' : 'PROTECTION PAUSED'}
+            </div>
+          </div>
+        </div>
+
+        <div className="ext-controls">
+          <button
+            type="button"
+            className="ext-icon-btn"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
+            aria-label="Toggle theme"
           >
-            <Shield size={18} color="#fff" />
-          </div>
-          <div>
-            <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: '0.95rem', color: '#fff' }}>
-              DARK PATTERN <span className="gradient-text">DETECTOR</span>
-            </div>
-            <div style={{ fontSize: '0.65rem', color: '#94a3b8', letterSpacing: '0.05em' }}>
-              MV3 DOM SHADOW SENTINEL
-            </div>
-          </div>
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
+
+          <button
+            type="button"
+            className={`ext-switch ${enabled ? 'active' : ''}`}
+            onClick={toggleScanner}
+            title={enabled ? 'Pause live overlays' : 'Enable live overlays'}
+            aria-label="Toggle live protection"
+          >
+            <span className="ext-switch-knob" />
+          </button>
         </div>
+      </header>
 
-        {/* Global Scanner Toggle */}
-        <label className="switch" title="Toggle active page scanner">
-          <input
-            type="checkbox"
-            checked={scannerEnabled}
-            onChange={(e) => handleToggleScanner(e.target.checked)}
-          />
-          <span className="slider"></span>
-        </label>
-      </div>
-
-      {/* Main Body */}
-      <div className="popup-content">
-        {/* Domain Risk Meter Card */}
-        <div 
-          className="popup-card" 
-          style={{ 
-            background: 'rgba(10, 17, 34, 0.8)',
-            border: `1px solid ${riskColor}40`,
-            boxShadow: `0 4px 15px rgba(0, 0, 0, 0.35), 0 0 10px ${riskGlow}`,
-            padding: '0.85rem'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-            <div>
-              <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>CURRENT TARGET DOMAIN</div>
-              <div style={{ fontWeight: 800, fontSize: '1rem', color: '#ffffff' }}>
-                {scanData?.domain || 'Scanning active tab...'}
-              </div>
+      {/* Main Content */}
+      <main className="ext-body">
+        {/* Domain & Risk Summary Card */}
+        <section className="ext-card">
+          <div className="ext-domain-row">
+            <div className="ext-domain-name">
+              <Globe size={14} style={{ color: 'var(--ext-accent)', flexShrink: 0 }} />
+              <span className="ext-mono">{domainName}</span>
             </div>
-            <div
-              style={{
-                padding: '0.25rem 0.6rem',
-                borderRadius: '999px',
-                fontSize: '0.7rem',
-                fontWeight: 700,
-                background: isHighRisk ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)',
-                color: isHighRisk ? '#fca5a5' : '#a7f3d0',
-                border: `1px solid ${riskColor}60`,
-              }}
-            >
-              {isHighRisk ? 'HIGH RISK' : 'LOW RISK'}
-            </div>
-          </div>
-
-          {/* Risk Score Progress Gauge */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', marginBottom: '0.3rem' }}>
-              <span style={{ color: '#cbd5e1' }}>Website Risk Score</span>
-              <span style={{ fontWeight: 800, color: isHighRisk ? '#fda4af' : '#6ee7b7' }}>
-                {riskScore.toFixed(1)} / 100
-              </span>
-            </div>
-            <div
-              style={{
-                width: '100%',
-                height: '6px',
-                borderRadius: '3px',
-                background: 'rgba(255, 255, 255, 0.08)',
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  width: `${Math.min(100, riskScore)}%`,
-                  height: '100%',
-                  background: isHighRisk
-                    ? 'linear-gradient(90deg, var(--accent-danger-start, #ef4444), var(--accent-danger-end, #f43f5e))'
-                    : 'linear-gradient(90deg, #10b981, #06b6d4)',
-                  boxShadow: `0 0 8px ${riskColor}`,
-                  transition: 'width 0.4s ease',
-                }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Flagged Snippets Section */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <ShieldAlert size={15} color={flaggedItems.length > 0 ? '#f87171' : '#10b981'} />
-              Flagged Deceptions ({flaggedItems.length})
+            <span className={`ext-risk-pill ${tabScan ? riskLevel : 'low'}`}>
+              {tabScan ? `RISK ${riskScore}/100` : 'READY'}
             </span>
-
-            <button
-              onClick={handleRescan}
-              disabled={loading}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--accent-cyan, #06b6d4)',
-                fontSize: '0.75rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.2rem',
-              }}
-            >
-              <RefreshCw size={12} className={loading ? 'pulse-glow' : ''} />
-              Re-scan
-            </button>
           </div>
 
-          <div
-            style={{
-              flex: 1,
-              overflowY: 'auto',
-              maxHeight: '160px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.5rem',
-              paddingRight: '4px'
-            }}
-          >
-            {flaggedItems.length > 0 ? (
-              flaggedItems.map((item, idx) => {
-                const cat = getCategoryForSnippet(item.snippet);
-                return (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: '0.6rem 0.8rem',
-                      background: `${cat.color}10`,
-                      border: `1px solid ${cat.color}35`,
-                      borderRadius: '8px',
-                      fontSize: '0.75rem',
-                      boxShadow: `inset 0 0 6px ${cat.color}05`
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, color: '#ffffff', marginBottom: '0.2rem', lineHeight: 1.35 }}>
-                      "{item.snippet}"
-                    </div>
-                    <div style={{ color: cat.color, fontSize: '0.65rem', display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
-                      <span>Pattern: {cat.name}</span>
-                      <span>{Math.round((item.confidence || 0.95) * 100)}% Match</span>
+          <div className="ext-meter-track">
+            <div
+              className="ext-meter-fill"
+              style={{
+                width: tabScan ? `${Math.max(4, Math.min(100, riskScore))}%` : '0%',
+                background:
+                  riskLevel === 'high'
+                    ? 'var(--ext-danger)'
+                    : riskLevel === 'medium'
+                    ? 'var(--ext-warning)'
+                    : 'var(--ext-success)'
+              }}
+            />
+          </div>
+
+          <div className="ext-meta-line ext-mono">
+            <span>{scannedCount} items checked</span>
+            <span>{flaggedCount} alerts on page</span>
+          </div>
+        </section>
+
+        {errorMsg && <div className="ext-error">{errorMsg}</div>}
+
+        {/* Interactive Category Chips */}
+        {categories.length > 0 && (
+          <div className="ext-chips">
+            <button
+              type="button"
+              className={`ext-chip ${selectedCategory === 'ALL' ? 'active' : ''}`}
+              onClick={() => setSelectedCategory('ALL')}
+            >
+              All ({flaggedResults.length})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`ext-chip ${selectedCategory === cat ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Flagged Items List */}
+        {!tabScan ? (
+          <div className="ext-empty">
+            This page has not been scanned yet. Click <strong>Re-scan Page</strong> below to check for tricky wording.
+          </div>
+        ) : visibleFlagged.length === 0 ? (
+          <div className="ext-empty" style={{ borderStyle: 'solid', borderColor: 'var(--ext-success-border)' }}>
+            <CheckCircle2 size={20} style={{ color: 'var(--ext-success)', marginBottom: '5px' }} />
+            <div style={{ fontWeight: 600, color: 'var(--ext-text)', marginBottom: '2px' }}>
+              No misleading tricks found
+            </div>
+            <div>Checked {scannedCount} items on this page — everything looks fair.</div>
+          </div>
+        ) : (
+          <div className="ext-list">
+            {visibleFlagged.map((item, idx) => {
+              const cat = item.patternType && item.patternType !== 'dark-pattern' ? item.patternType : 'Flagged Pattern';
+              const conf = Math.round((item.confidence || 0) * 100);
+              return (
+                <div key={`${cat}-${idx}`} className="ext-item">
+                  <div className="ext-item-top">
+                    <span className="ext-cat-tag">{cat}</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span className="ext-conf-tag">{conf}%</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(idx, item.snippet)}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--ext-text-muted)',
+                          cursor: 'pointer',
+                          padding: 0,
+                          display: 'grid',
+                          placeItems: 'center'
+                        }}
+                        title="Copy flagged text"
+                      >
+                        {copiedIdx === idx ? <Check size={12} style={{ color: 'var(--ext-success)' }} /> : <Copy size={12} />}
+                      </button>
                     </div>
                   </div>
-                );
-              })
-            ) : (
-              <div
-                style={{
-                  padding: '1.5rem',
-                  textAlign: 'center',
-                  background: 'rgba(16, 185, 129, 0.05)',
-                  border: '1px solid rgba(16, 185, 129, 0.15)',
-                  borderRadius: '10px',
-                  color: '#a7f3d0',
-                  fontSize: '0.8rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                }}
-              >
-                <CheckCircle2 size={24} color="#10b981" />
-                <span>No deceptive dark patterns flagged on this page.</span>
-              </div>
-            )}
+                  <div className="ext-snippet">&ldquo;{item.snippet}&rdquo;</div>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        )}
+      </main>
 
-        {/* Footer Actions */}
+      {/* Footer Actions */}
+      <footer className="ext-footer">
         <button
-          onClick={openDashboard}
-          style={{
-            width: '100%',
-            padding: '0.75rem',
-            background: 'linear-gradient(135deg, var(--accent-gradient-start, #7c3aed) 0%, var(--accent-gradient-end, #22d3ee) 100%)',
-            backgroundSize: '200% auto',
-            animation: 'gradient-shift 6s linear infinite',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            borderRadius: '10px',
-            color: '#ffffff',
-            fontWeight: 700,
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.5rem',
-            boxShadow: '0 4px 15px rgba(217, 70, 239, 0.35)',
-            marginTop: '0.75rem',
-            fontFamily: 'Outfit, sans-serif'
-          }}
+          type="button"
+          onClick={handleRescan}
+          disabled={scanning}
+          className="ext-btn ext-btn-secondary"
         >
-          Open Security Dashboard <ExternalLink size={15} />
+          <RefreshCw size={13} className={scanning ? 'ext-spin' : ''} />
+          {scanning ? 'Scanning...' : 'Re-scan Page'}
         </button>
-      </div>
+
+        <button
+          type="button"
+          onClick={() => chrome.tabs.create({ url: DASHBOARD_URL })}
+          className="ext-btn ext-btn-ink"
+        >
+          <ShieldCheck size={13} style={{ color: '#f59e0b' }} />
+          Dashboard <ExternalLink size={12} />
+        </button>
+      </footer>
     </div>
   );
 }

@@ -1,414 +1,310 @@
-import React, { useState, useEffect, Suspense } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ShieldAlert, Mail, Lock, User, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Shield, Lock, Mail, ArrowRight, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ThemeToggle } from '../components/ThemeToggle';
 
-const SceneRoot = React.lazy(() => import('../components/landing/SceneRoot'));
+export function Login() {
+  const { user, login, signup, error: authError } = useAuth();
+  const navigate = useNavigate();
 
-export const Login = () => {
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [mode, setMode] = useState('login');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errMessage, setErrMessage] = useState('');
-
-  const { user, login, signup } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  const from = location.state?.from?.pathname || '/overview';
-
-  const [isMobile, setIsMobile] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 960);
-    };
-    handleResize();
-    window.addEventListener('resize', handleResize);
-
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReducedMotion(mediaQuery.matches);
-    const motionListener = (e) => setReducedMotion(e.matches);
-    mediaQuery.addEventListener('change', motionListener);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      mediaQuery.removeEventListener('change', motionListener);
-    };
-  }, []);
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState('');
 
   useEffect(() => {
     if (user) {
-      navigate(from, { replace: true });
+      navigate('/overview', { replace: true });
     }
-  }, [user, navigate, from]);
+  }, [user, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setErrMessage('');
+    setLocalError('');
 
-    if (!email || !password) {
-      setErrMessage('Please provide both email and password.');
+    if (!email.trim() || !password) {
+      setLocalError('Please enter both your email and password.');
+      return;
+    }
+    if (mode === 'signup' && password.length < 8) {
+      setLocalError('Password must be at least 8 characters long.');
       return;
     }
 
-    setLoading(true);
+    setSubmitting(true);
     try {
-      if (isSignUp) {
-        await signup(email, password);
+      if (mode === 'login') {
+        await login(email.trim(), password);
       } else {
-        await login(email, password);
+        await signup(email.trim(), password, name.trim());
       }
-      navigate(from, { replace: true });
-    } catch (err) {
-      setErrMessage(err.message || 'Authentication failed');
+      navigate('/overview', { replace: true });
+    } catch {
+      // Handled via authError state
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleDemoLogin = async () => {
-    setEmail('analyst@darkpattern.ai');
-    setPassword('demo123456');
-    setLoading(true);
-    try {
-      await login('analyst@darkpattern.ai', 'demo123456');
-      navigate(from, { replace: true });
-    } catch (err) {
-      setErrMessage(err.message || 'Demo login failed');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const displayError = localError || authError;
 
   return (
-    <>
-      {/* Noise background grain */}
-      <div className="landing-noise-overlay" />
-
-      {/* Scaled lightweight 3D canvas (Hero view Mascot only) */}
-      {!reducedMotion && (
-        <Suspense fallback={null}>
-          <SceneRoot isLoginMode={true} />
-        </Suspense>
-      )}
-
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+        background: 'transparent',
+        position: 'relative',
+        zIndex: 1
+      }}
+    >
+      {/* Left Theme-Adaptive Studio Panel */}
       <div
+        className="desktop-only"
         style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '2rem 1rem',
-          position: 'relative',
-          zIndex: 10,
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          padding: '2.5rem',
+          background: 'transparent',
+          borderRight: '1px solid var(--border-subtle)',
+          color: 'var(--text-primary)'
         }}
       >
-        <div 
-          style={{ 
-            maxWidth: '1200px', 
-            width: '100%', 
-            display: 'grid', 
-            gridTemplateColumns: isMobile ? '1fr' : '1.2fr 1fr', 
-            gap: isMobile ? '2rem' : '4rem', 
-            alignItems: 'center' 
-          }}
-        >
-          {/* Left Column Spacer (Mascot sits here on desktop WebGL) */}
-          <div style={{ height: isMobile ? '0px' : '400px', pointerEvents: 'none' }} />
-
-          {/* Right Column: Form Card */}
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.4 }}
-            className="glass-panel"
-            style={{
-              width: '100%',
-              maxWidth: '460px',
-              padding: '2.5rem 2rem',
-              position: 'relative',
-              overflow: 'hidden',
-              background: 'linear-gradient(135deg, rgba(10, 17, 34, 0.92) 0%, rgba(124, 58, 237, 0.05) 100%)',
-              border: '1px solid rgba(217, 70, 239, 0.25)',
-              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65), 0 0 30px rgba(217, 70, 239, 0.1)',
-            }}
-          >
-            {/* Top Glow Accent Bar */}
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: '4px',
-                background: 'var(--accent-gradient)',
-              }}
-            />
-
-        {/* Brand Header */}
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+        <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.7rem', textDecoration: 'none' }}>
           <div
             style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '16px',
-              background: 'var(--accent-gradient)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 1.25rem',
-              boxShadow: '0 0 25px rgba(217, 70, 239, 0.4)',
-            }}
-          >
-            <Shield size={32} color="#ffffff" />
-          </div>
-
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 800, marginBottom: '0.4rem' }}>
-            {isSignUp ? 'Create Analyst Account' : 'Welcome Back'}
-          </h2>
-          <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)' }}>
-            Access the Dark Pattern Threat Intelligence Console
-          </p>
-        </div>
-
-        {/* Auth Tab Switcher */}
-        <div
-          style={{
-            display: 'flex',
-            background: 'rgba(7, 10, 19, 0.7)',
-            padding: '0.3rem',
-            borderRadius: '12px',
-            marginBottom: '1.75rem',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            position: 'relative',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setIsSignUp(false);
-              setErrMessage('');
-            }}
-            style={{
-              flex: 1,
-              padding: '0.6rem 0',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              border: 'none',
-              background: 'transparent',
-              color: !isSignUp ? '#ffffff' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              zIndex: 2,
-              transition: 'color 0.2s ease',
-            }}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsSignUp(true);
-              setErrMessage('');
-            }}
-            style={{
-              flex: 1,
-              padding: '0.6rem 0',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              border: 'none',
-              background: 'transparent',
-              color: isSignUp ? '#ffffff' : 'var(--text-secondary)',
-              cursor: 'pointer',
-              zIndex: 2,
-              transition: 'color 0.2s ease',
-            }}
-          >
-            Register
-          </button>
-
-          {/* Animated active pill */}
-          <motion.div
-            layout
-            initial={false}
-            animate={{ x: isSignUp ? '100%' : '0%' }}
-            transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            style={{
-              position: 'absolute',
-              top: '0.3rem',
-              left: '0.3rem',
-              width: 'calc(50% - 0.3rem)',
-              height: 'calc(100% - 0.6rem)',
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
-              borderRadius: '9px',
-              boxShadow: '0 0 15px rgba(139, 92, 246, 0.5)',
-              zIndex: 1,
-            }}
-          />
-        </div>
-
-        {/* Error Alert */}
-        <AnimatePresence>
-          {errMessage && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              style={{
-                background: 'rgba(244, 63, 94, 0.15)',
-                border: '1px solid rgba(244, 63, 94, 0.4)',
-                borderRadius: '10px',
-                padding: '0.75rem 1rem',
-                marginBottom: '1.25rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.6rem',
-                color: '#fda4af',
-                fontSize: '0.85rem',
-              }}
-            >
-              <AlertTriangle size={18} />
-              <span>{errMessage}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Credentials Form */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                color: '#cbd5e1',
-                marginBottom: '0.4rem',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
-            >
-              Email Address
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Mail
-                size={18}
-                style={{
-                  position: 'absolute',
-                  left: '1rem',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: '#94a3b8',
-                }}
-              />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="analyst@darkpattern.ai"
-                className="cyber-input"
-                style={{ paddingLeft: '2.75rem' }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                color: '#cbd5e1',
-                marginBottom: '0.4rem',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
-            >
-              Security Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Lock
-                size={18}
-                style={{
-                  position: 'absolute',
-                  left: '1rem',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: '#94a3b8',
-                }}
-              />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="cyber-input"
-                style={{ paddingLeft: '2.75rem' }}
-              />
-            </div>
-          </div>
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            type="submit"
-            disabled={loading}
-            className="cyber-button"
-            style={{ 
-              width: '100%', 
-              padding: '0.85rem', 
-              marginTop: '0.5rem',
-              background: 'linear-gradient(135deg, var(--accent-gradient-start) 0%, var(--accent-gradient-mid) 50%, var(--accent-gradient-end) 100%)',
-              backgroundSize: '200% auto',
-              animation: 'gradient-shift 6s linear infinite',
-              border: '1px solid rgba(255, 255, 255, 0.2)'
-            }}
-          >
-            {loading ? (
-              'Authenticating...'
-            ) : (
-              <>
-                {isSignUp ? 'Create Account' : 'Authenticate Console'}
-                <ArrowRight size={18} />
-              </>
-            )}
-          </motion.button>
-        </form>
-
-        {/* Quick Demo Access Button */}
-        <div style={{ marginTop: '1.5rem', paddingTop: '1.25rem', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-          <button
-            type="button"
-            onClick={handleDemoLogin}
-            disabled={loading}
-            style={{
-              width: '100%',
-              padding: '0.65rem',
-              background: 'rgba(6, 182, 212, 0.06)',
-              border: '1px solid rgba(6, 182, 212, 0.2)',
+              width: '38px',
+              height: '38px',
               borderRadius: '10px',
-              color: '#67e8f9',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.5rem',
-              transition: 'all 0.2s ease',
+              background: 'var(--accent-ink)',
+              border: '1px solid var(--border-strong)',
+              display: 'grid',
+              placeItems: 'center',
+              color: '#f59e0b',
+              boxShadow: 'var(--shadow-xs)'
             }}
           >
-            <CheckCircle2 size={16} />
-            Quick Access: Demo Analyst Mode
-          </button>
+            <ShieldAlert size={20} strokeWidth={2.2} />
+          </div>
+          <div>
+            <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
+              PatternGuard
+            </div>
+            <div className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+              SAFE BROWSING
+            </div>
+          </div>
+        </Link>
+
+        <div style={{ maxWidth: '460px' }}>
+          <div className="mono" style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', fontWeight: 700, letterSpacing: '0.08em', marginBottom: '0.75rem' }}>
+            YOUR ACCOUNT
+          </div>
+          <h2
+            style={{
+              fontFamily: 'var(--font-heading)',
+              fontSize: '2.1rem',
+              lineHeight: 1.12,
+              margin: '0 0 1rem',
+              color: 'var(--text-primary)'
+            }}
+          >
+            Keep track of tricky websites every time you browse.
+          </h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', lineHeight: 1.6, margin: '0 0 1.6rem' }}>
+            Sign in with your account to check website safety scores, browse saved alerts, and sync results from your Chrome extension.
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+            {[
+              'Smart detection that skips normal prices & labels',
+              'Searchable history and website safety breakdowns',
+              'Download your saved reports anytime'
+            ].map((bullet) => (
+              <div key={bullet} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                <CheckCircle2 size={16} style={{ color: 'var(--status-success)', flexShrink: 0 }} />
+                <span>{bullet}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </motion.div>
+
+        <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+          Synced automatically with your browser extension
         </div>
       </div>
-    </>
+
+      {/* Right Authentication Form */}
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '2rem 1.5rem',
+          position: 'relative'
+        }}
+      >
+        <div style={{ position: 'absolute', top: '1.25rem', right: '1.5rem' }}>
+          <ThemeToggle />
+        </div>
+
+        <div className="pg-card" style={{ width: '100%', maxWidth: '420px', padding: '1.85rem', boxShadow: 'var(--shadow-lg)' }}>
+          <div style={{ marginBottom: '1.35rem' }}>
+            <div style={{ display: 'flex', gap: '0.35rem', padding: '0.28rem', borderRadius: '9px', background: 'var(--bg-surface-muted)', marginBottom: '1.2rem' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setLocalError('');
+                }}
+                style={{
+                  flex: 1,
+                  padding: '0.48rem',
+                  border: 'none',
+                  borderRadius: '7px',
+                  fontWeight: 600,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  background: mode === 'login' ? 'var(--bg-surface)' : 'transparent',
+                  color: mode === 'login' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: mode === 'login' ? 'var(--shadow-xs)' : 'none'
+                }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setLocalError('');
+                }}
+                style={{
+                  flex: 1,
+                  padding: '0.48rem',
+                  border: 'none',
+                  borderRadius: '7px',
+                  fontWeight: 600,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  background: mode === 'signup' ? 'var(--bg-surface)' : 'transparent',
+                  color: mode === 'signup' ? 'var(--text-primary)' : 'var(--text-muted)',
+                  boxShadow: mode === 'signup' ? 'var(--shadow-xs)' : 'none'
+                }}
+              >
+                Create Account
+              </button>
+            </div>
+
+            <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', margin: '0 0 0.25rem', fontWeight: 700 }}>
+              {mode === 'login' ? 'Welcome back' : 'Create your account'}
+            </h1>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+              {mode === 'login'
+                ? 'Sign in to open your PatternGuard dashboard'
+                : 'Save your browsing alerts and website scores'}
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+            {mode === 'signup' && (
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
+                  Display Name
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <User size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Priyanshu Das"
+                    className="pg-input"
+                    style={{ paddingLeft: '2.4rem' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
+                Email Address
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Mail size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@company.com"
+                  className="pg-input"
+                  style={{ paddingLeft: '2.4rem' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
+                Password
+              </label>
+              <div style={{ position: 'relative' }}>
+                <Lock size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'signup' ? 'Minimum 8 characters' : 'Enter your password'}
+                  className="pg-input"
+                  style={{ paddingLeft: '2.4rem' }}
+                />
+              </div>
+            </div>
+
+            {displayError && (
+              <div
+                style={{
+                  padding: '0.68rem 0.85rem',
+                  borderRadius: '8px',
+                  background: 'var(--status-danger-bg)',
+                  border: '1px solid var(--status-danger-border)',
+                  color: 'var(--status-danger)',
+                  fontSize: '0.82rem',
+                  fontWeight: 500
+                }}
+              >
+                {displayError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="pg-btn pg-btn-ink"
+              style={{ width: '100%', padding: '0.72rem', fontSize: '0.9rem', marginTop: '0.2rem' }}
+            >
+              {submitting ? <Loader2 size={16} className="pg-spin" /> : null}
+              {submitting
+                ? 'Signing in...'
+                : mode === 'login'
+                ? 'Sign In'
+                : 'Create Account'}
+              {!submitting && <ArrowRight size={16} />}
+            </button>
+          </form>
+
+          <div style={{ marginTop: '1.15rem', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            <Link to="/" style={{ color: 'var(--accent-primary)', fontWeight: 600, textDecoration: 'none' }}>
+              &larr; Back to PatternGuard Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
   );
-};
+}

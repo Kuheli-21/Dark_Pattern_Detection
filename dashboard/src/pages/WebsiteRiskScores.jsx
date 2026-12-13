@@ -1,229 +1,377 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { getWebsiteScores } from '../api/dashboard.api';
-import { Award, Search, ShieldAlert, ChevronRight, AlertTriangle, CheckCircle, Flame } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Globe,
+  ArrowUpDown,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+  ArrowRight,
+  Loader2
+} from 'lucide-react';
+import { getWebsiteScores, getDetections } from '../api/dashboard.api';
 
-export const WebsiteRiskScores = () => {
-  const [items, setItems] = useState([]);
-  const [total, setTotal] = useState(0);
+function getRiskMeta(score) {
+  if (score >= 70) return { label: 'HIGH RISK', badge: 'pg-badge pg-badge-danger', color: 'var(--status-danger)' };
+  if (score >= 35) return { label: 'MODERATE', badge: 'pg-badge pg-badge-warning', color: 'var(--status-warning)' };
+  return { label: 'LOW RISK', badge: 'pg-badge pg-badge-success', color: 'var(--status-success)' };
+}
+
+export function WebsiteRiskScores() {
+  const [websites, setWebsites] = useState([]);
+  const [sortBy, setSortBy] = useState('riskScore');
+  const [order, setOrder] = useState('desc');
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const navigate = useNavigate();
+  const [error, setError] = useState('');
+
+  const [selectedSite, setSelectedSite] = useState(null);
+  const [siteDetections, setSiteDetections] = useState([]);
+  const [drawerLoading, setDrawerLoading] = useState(false);
 
   useEffect(() => {
-    const fetchScores = async () => {
+    let active = true;
+    const load = async () => {
       setLoading(true);
+      setError('');
       try {
-        const res = await getWebsiteScores();
-        setItems(res.websites || []);
-        setTotal(res.pagination?.total || 0);
-
+        const res = await getWebsiteScores({ limit: 50, sortBy, order });
+        if (active) setWebsites(res.websites || []);
       } catch (err) {
-        console.error('Failed to fetch website scores:', err);
+        if (active) setError(err.friendlyMessage || 'Failed to load website risk scores.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchScores();
-  }, []);
-
-  const filteredItems = items.filter((item) =>
-    item.domain.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
-  const getRiskBadge = (score) => {
-    if (score >= 80) return <span className="cyber-badge" style={{ background: 'rgba(239, 68, 68, 0.12)', border: '1px solid #f87171', color: '#fca5a5', boxShadow: '0 0 10px rgba(239,68,68,0.2)' }}>CRITICAL RISK</span>;
-    if (score >= 65) return <span className="cyber-badge" style={{ background: 'rgba(245, 158, 11, 0.12)', border: '1px solid #fb923c', color: '#fdba74' }}>HIGH RISK</span>;
-    return <span className="cyber-badge" style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid #34d399', color: '#a7f3d0' }}>MODERATE RISK</span>;
-  };
-
-  const getRiskGradientsAndGlow = (score) => {
-    if (score >= 80) {
-      return {
-        gradient: 'linear-gradient(90deg, var(--accent-danger-start) 0%, var(--accent-danger-end) 100%)',
-        rgb: '239, 68, 68',
-        color: '#fca5a5'
-      };
-    }
-    if (score >= 65) {
-      return {
-        gradient: 'linear-gradient(90deg, #f59e0b 0%, #f97316 100%)',
-        rgb: '245, 158, 11',
-        color: '#fdba74'
-      };
-    }
-    return {
-      gradient: 'linear-gradient(90deg, #10b981 0%, #06b6d4 100%)',
-      rgb: '16, 185, 129',
-      color: '#6ee7b7'
+    load();
+    return () => {
+      active = false;
     };
+  }, [sortBy, order]);
+
+  const handleOpenDomain = async (site) => {
+    setSelectedSite(site);
+    setSiteDetections([]);
+    setDrawerLoading(true);
+    try {
+      const res = await getDetections({ domain: site.domain, limit: 10 });
+      setSiteDetections(res.detections || []);
+    } catch {
+      setSiteDetections([]);
+    } finally {
+      setDrawerLoading(false);
+    }
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      style={{ padding: '2rem', maxWidth: '1400px', margin: '0 auto' }}
-    >
-      {/* Header */}
-      <div style={{ marginBottom: '2rem' }}>
-        <h1 style={{ fontSize: '2rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
-          <Award size={28} color="#8b5cf6" />
-          Domain Risk <span className="gradient-text">Leaderboard</span>
-        </h1>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-          Aggregated deception vulnerability risk scores based on scan density and flagged patterns
-        </p>
-      </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+      {/* Sort Bar */}
+      <div
+        className="pg-card"
+        style={{
+          padding: '0.9rem 1.2rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.75rem'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+          <Globe size={17} style={{ color: 'var(--accent-primary)' }} />
+          <span style={{ fontWeight: 700, fontSize: '0.92rem' }}>
+            {websites.length} Checked Websites
+          </span>
+          <span style={{ fontSize: '0.79rem', color: 'var(--text-muted)' }}>
+            — Click any site card to see what tricks were found
+          </span>
+        </div>
 
-      {/* Search Input */}
-      <div className="glass-panel" style={{ padding: '1.25rem', marginBottom: '1.5rem', display: 'flex', gap: '1rem' }}>
-        <div style={{ flex: 1, position: 'relative' }}>
-          <Search
-            size={18}
-            style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}
-          />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Filter domains by name (e.g., temu, amazon)..."
-            className="cyber-input"
-            style={{ paddingLeft: '2.75rem' }}
-          />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          {[
+            { label: 'Highest Risk', s: 'riskScore', o: 'desc' },
+            { label: 'Most Flagged', s: 'totalDetections', o: 'desc' },
+            { label: 'Most Checked', s: 'totalScans', o: 'desc' },
+            { label: 'Lowest Risk', s: 'riskScore', o: 'asc' }
+          ].map((opt) => {
+            const active = sortBy === opt.s && order === opt.o;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                onClick={() => {
+                  setSortBy(opt.s);
+                  setOrder(opt.o);
+                }}
+                className="pg-btn"
+                style={{
+                  padding: '0.35rem 0.72rem',
+                  fontSize: '0.77rem',
+                  borderRadius: '8px',
+                  background: active ? 'var(--accent-primary)' : 'var(--bg-surface-muted)',
+                  color: active ? 'var(--accent-primary-contrast)' : 'var(--text-secondary)'
+                }}
+              >
+                <ArrowUpDown size={12} /> {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Grid Leaderboard Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '1.5rem',
-        }}
-      >
-        {loading ? (
-          <div style={{ gridColumn: '1 / -1', padding: '3rem', textAlign: 'center', color: '#64748b' }}>
-            Calculating domain vulnerability indices...
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div style={{ gridColumn: '1 / -1', padding: '3rem', textAlign: 'center', color: '#64748b' }}>
-            No website risk scores match your query.
-          </div>
-        ) : (
-          filteredItems.map((site, index) => {
-            const { gradient, rgb, color } = getRiskGradientsAndGlow(site.riskScore);
-            const glowOpacity = (site.riskScore / 100) * 0.35;
-            const glowSize = 10 + (site.riskScore / 100) * 20;
-            const borderOpacity = 0.15 + (site.riskScore / 100) * 0.35;
-            
+      {error && (
+        <div
+          className="pg-card"
+          style={{
+            padding: '1rem',
+            background: 'var(--status-danger-bg)',
+            borderColor: 'var(--status-danger-border)',
+            color: 'var(--status-danger)'
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '1rem' }}>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div key={n} className="pg-skeleton" style={{ height: '165px' }} />
+          ))}
+        </div>
+      ) : websites.length === 0 ? (
+        <div className="pg-card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+          No websites checked yet. Browse with the PatternGuard extension to see safety scores here.
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(295px, 1fr))', gap: '1rem' }}>
+          {websites.map((site) => {
+            const score = Math.round(site.riskScore ?? 0);
+            const meta = getRiskMeta(score);
             return (
-              <motion.div
-                key={site.domain}
-                whileHover={{ y: -6, scale: 1.02 }}
-                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className="glass-card"
+              <button
+                key={site._id || site.domain}
+                type="button"
+                onClick={() => handleOpenDomain(site)}
+                className="pg-card pg-card-interactive"
                 style={{
-                  border: `1px solid rgba(${rgb}, ${borderOpacity})`,
-                  background: `linear-gradient(135deg, rgba(10, 17, 34, 0.92) 0%, rgba(${rgb}, 0.03) 100%)`,
-                  position: 'relative',
-                  overflow: 'hidden',
+                  padding: '1.2rem',
+                  textAlign: 'left',
+                  cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  boxShadow: `0 4px 30px 0 rgba(0, 0, 0, 0.45), 0 0 ${glowSize}px 0 rgba(${rgb}, ${glowOpacity})`,
-                  transition: 'border-color 0.4s var(--ease-premium), background 0.4s var(--ease-premium), box-shadow 0.4s var(--ease-premium)',
+                  gap: '0.85rem'
                 }}
               >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.8rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span
-                        style={{
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: '8px',
-                          background: 'rgba(124, 58, 237, 0.15)',
-                          border: '1px solid rgba(217, 70, 239, 0.3)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 800,
-                          fontSize: '0.85rem',
-                          color: '#ffffff',
-                          boxShadow: '0 0 10px rgba(124,58,237,0.2)'
-                        }}
-                      >
-                        #{index + 1}
-                      </span>
-                      <h3 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#ffffff' }}>{site.domain}</h3>
-                    </div>
-                    {getRiskBadge(site.riskScore)}
-                  </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
+                  <span
+                    className="mono"
+                    style={{
+                      fontWeight: 700,
+                      fontSize: '0.92rem',
+                      color: 'var(--text-primary)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    {site.domain}
+                  </span>
+                  <span className={meta.badge} style={{ fontSize: '0.66rem', flexShrink: 0 }}>
+                    {meta.label}
+                  </span>
+                </div>
 
-                  {/* Progress Bar Meter */}
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: '0.35rem' }}>
-                      <span style={{ color: 'var(--text-secondary)' }}>Vulnerability Index</span>
-                      <span style={{ fontWeight: 800, color: color }}>{site.riskScore.toFixed(1)} / 100</span>
-                    </div>
+                {/* Risk Meter */}
+                <div style={{ width: '100%' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.35rem' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Risk Score</span>
+                    <span className="mono" style={{ fontSize: '1.25rem', fontWeight: 800, color: meta.color }}>
+                      {score}
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600 }}>/100</span>
+                    </span>
+                  </div>
+                  <div style={{ height: '7px', borderRadius: '999px', background: 'var(--bg-surface-muted)', overflow: 'hidden' }}>
                     <div
                       style={{
-                        width: '100%',
-                        height: '8px',
-                        borderRadius: '4px',
-                        background: 'rgba(255, 255, 255, 0.08)',
-                        overflow: 'hidden',
+                        width: `${Math.max(3, Math.min(100, score))}%`,
+                        height: '100%',
+                        background: meta.color,
+                        borderRadius: '999px'
                       }}
-                    >
-                      <div
-                        style={{
-                          width: `${Math.min(100, site.riskScore)}%`,
-                          height: '100%',
-                          background: gradient,
-                          borderRadius: '4px',
-                          boxShadow: `0 0 10px rgba(${rgb}, 0.5)`,
-                          transition: 'width 0.6s ease',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Scans & Detections Stats */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                    <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(7, 10, 19, 0.5)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.03)' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Total Scans</div>
-                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>{site.totalScans}</div>
-                    </div>
-                    <div style={{ padding: '0.5rem 0.75rem', background: 'rgba(7, 10, 19, 0.5)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.03)' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Detections</div>
-                      <div style={{ fontWeight: 700, fontSize: '0.95rem', color: color }}>{site.totalDetections}</div>
-                    </div>
+                    />
                   </div>
                 </div>
 
-                <button
-                  onClick={() => navigate(`/history?domain=${site.domain}`)}
-                  className="cyber-button-outline"
+                <div
                   style={{
                     width: '100%',
-                    padding: '0.65rem',
-                    fontSize: '0.85rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '0.4rem',
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '0.5rem',
+                    paddingTop: '0.55rem',
+                    borderTop: '1px solid var(--border-subtle)',
+                    fontSize: '0.78rem'
                   }}
                 >
-                  View Domain Detections <ChevronRight size={16} />
-                </button>
-              </motion.div>
+                  <div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Tricks Found</div>
+                    <div className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {(site.totalDetections ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Items Checked</div>
+                    <div className="mono" style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {(site.totalScans ?? 0).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </button>
             );
-          })
+          })}
+        </div>
+      )}
+
+      {/* Domain Deep-Dive Drawer */}
+      <AnimatePresence>
+        {selectedSite && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSelectedSite(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 80,
+              background: 'rgba(11, 12, 15, 0.56)',
+              backdropFilter: 'blur(4px)',
+              display: 'flex',
+              justifyContent: 'flex-end'
+            }}
+          >
+            <motion.aside
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '470px',
+                height: '100%',
+                background: 'var(--bg-surface)',
+                borderLeft: '1px solid var(--border-strong)',
+                padding: '1.5rem',
+                overflowY: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '1.15rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--accent-primary)', fontWeight: 700 }}>
+                    WEBSITE SAFETY REPORT
+                  </div>
+                  <h3 className="mono" style={{ margin: '0.15rem 0 0', fontSize: '1.18rem', fontWeight: 700 }}>
+                    {selectedSite.domain}
+                  </h3>
+                </div>
+                <button type="button" onClick={() => setSelectedSite(null)} className="pg-btn pg-btn-ghost" style={{ padding: '0.35rem' }}>
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
+                <div style={{ padding: '0.75rem', borderRadius: '9px', background: 'var(--bg-surface-muted)' }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Risk Score</div>
+                  <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 800, color: getRiskMeta(selectedSite.riskScore).color }}>
+                    {Math.round(selectedSite.riskScore ?? 0)}/100
+                  </div>
+                </div>
+                <div style={{ padding: '0.75rem', borderRadius: '9px', background: 'var(--bg-surface-muted)' }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Flagged</div>
+                  <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 800 }}>
+                    {(selectedSite.totalDetections ?? 0).toLocaleString()}
+                  </div>
+                </div>
+                <div style={{ padding: '0.75rem', borderRadius: '9px', background: 'var(--bg-surface-muted)' }}>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Checked</div>
+                  <div className="mono" style={{ fontSize: '1.1rem', fontWeight: 800 }}>
+                    {(selectedSite.totalScans ?? 0).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '0.95rem', margin: '0 0 0.65rem' }}>
+                  Recent Alerts on {selectedSite.domain}
+                </h4>
+
+                {drawerLoading ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+                    <Loader2 size={15} className="pg-spin" /> Loading alerts...
+                  </div>
+                ) : siteDetections.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '1rem',
+                      borderRadius: '9px',
+                      background: 'var(--status-success-bg)',
+                      border: '1px solid var(--status-success-border)',
+                      color: 'var(--status-success)',
+                      fontSize: '0.84rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem'
+                    }}
+                  >
+                    <ShieldCheck size={16} /> No misleading tricks saved for this website.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    {siteDetections.map((det) => (
+                      <div
+                        key={det._id}
+                        style={{
+                          padding: '0.78rem',
+                          borderRadius: '9px',
+                          background: 'var(--bg-surface-subtle)',
+                          border: '1px solid var(--border-subtle)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                          <span className="pg-badge pg-badge-danger" style={{ fontSize: '0.66rem' }}>
+                            <ShieldAlert size={11} /> {det.patternType || 'Flagged'}
+                          </span>
+                          <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {Math.round((det.confidence || 0) * 100)}%
+                          </span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                          &ldquo;{det.snippetText}&rdquo;
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ marginTop: 'auto', paddingTop: '0.8rem', borderTop: '1px solid var(--border-subtle)' }}>
+                <Link
+                  to={`/history?domain=${encodeURIComponent(selectedSite.domain)}`}
+                  className="pg-btn pg-btn-ink"
+                  style={{ width: '100%', textDecoration: 'none' }}
+                >
+                  Open Full History for {selectedSite.domain} <ArrowRight size={15} />
+                </Link>
+              </div>
+            </motion.aside>
+          </motion.div>
         )}
-      </div>
-    </motion.div>
+      </AnimatePresence>
+    </div>
   );
-};
+}
