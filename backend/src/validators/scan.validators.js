@@ -12,6 +12,7 @@ const scanSchema = z.object({
     .array(z.string())
     .min(1, 'textSnippets must contain at least one text item')
     .max(200, 'Cannot process more than 200 text snippets per scan'),
+  skipSave: z.boolean().optional(),
 });
 
 module.exports = {

@@ -1,6 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { WarningOverlay } from './components/WarningOverlay';
+import { detectEcommerceDom } from './utils/ecommerce';
 
 console.log('🛡️ [PatternGuard Content Script] Active');
 
@@ -87,20 +88,17 @@ function extractPageTextSnippets() {
   return { textSnippets, textNodeMap };
 }
 
-function isExcludedPage() {
-  const host = (window.location.hostname || '').toLowerCase();
-  const proto = (window.location.protocol || '').toLowerCase();
-  if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
-    return true;
-  }
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+function isSupportedEcommercePage() {
+  return detectEcommerceDom(document, window.location.href);
 }
 
 function runDOMScan({ force = false, onComplete } = {}) {
-  if (isExcludedPage()) {
+  if (!isSupportedEcommercePage()) {
     clearAllOverlays();
-    chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', url: window.location.href }).catch(() => {});
-    if (onComplete) onComplete({ success: false, excluded: true });
+    chrome.runtime
+      .sendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href })
+      .catch(() => {});
+    if (onComplete) onComplete({ success: false, nonEcommerce: true });
     return;
   }
 
@@ -225,13 +223,29 @@ if (!window.__patternGuardInjected) {
         return true;
       }
 
-      if (message.action === 'EXTRACT_SNIPPETS') {
-        if (isExcludedPage()) {
+      if (message.action === 'CHECK_ECOMMERCE') {
+        const ecommerce = isSupportedEcommercePage();
+        if (!ecommerce) {
           clearAllOverlays();
-          chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', url: window.location.href }).catch(() => {});
+        }
+        sendResponse({
+          success: true,
+          ecommerce,
+          url: window.location.href,
+          domain: window.location.hostname,
+        });
+        return false;
+      }
+
+      if (message.action === 'EXTRACT_SNIPPETS') {
+        if (!isSupportedEcommercePage()) {
+          clearAllOverlays();
+          chrome.runtime
+            .sendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href })
+            .catch(() => {});
           sendResponse({
             success: false,
-            excluded: true,
+            nonEcommerce: true,
             url: window.location.href,
             domain: window.location.hostname,
             textSnippets: [],
@@ -252,8 +266,8 @@ if (!window.__patternGuardInjected) {
 
       if (message.action === 'APPLY_SCAN_RESULTS') {
         clearAllOverlays();
-        if (isExcludedPage()) {
-          sendResponse({ success: false, excluded: true });
+        if (!isSupportedEcommercePage()) {
+          sendResponse({ success: false, nonEcommerce: true });
           return false;
         }
         const { textNodeMap } = extractPageTextSnippets();

@@ -12,6 +12,7 @@ import {
   Check
 } from 'lucide-react';
 import './Popup.css';
+import { isSystemOrLocalUrl, isNonEcommerceHost, isKnownEcommerceUrl } from '../utils/ecommerce';
 
 const DASHBOARD_URL = 'http://localhost:5173/overview';
 
@@ -26,18 +27,7 @@ function getPageKey(url) {
 }
 
 function isExcludedUrl(url) {
-  if (!url || typeof url !== 'string') return true;
-  try {
-    const u = new URL(url);
-    const proto = u.protocol.toLowerCase();
-    if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
-      return true;
-    }
-    const host = u.hostname.toLowerCase();
-    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
-  } catch {
-    return true;
-  }
+  return isSystemOrLocalUrl(url) || isNonEcommerceHost(url);
 }
 
 function getRiskClass(score) {
@@ -55,12 +45,37 @@ export default function Popup() {
   const [errorMsg, setErrorMsg] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [copiedIdx, setCopiedIdx] = useState(-1);
+  const [nonEcommerceTab, setNonEcommerceTab] = useState(false);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-ext-theme', theme);
   }, [theme]);
 
-  const isExcludedTab = useMemo(() => isExcludedUrl(activeTab?.url), [activeTab?.url]);
+  const isExcludedTab = useMemo(
+    () => nonEcommerceTab || isExcludedUrl(activeTab?.url),
+    [nonEcommerceTab, activeTab?.url]
+  );
+
+  const checkTabEcommerceSupport = async (tab) => {
+    if (!tab?.id || isExcludedUrl(tab.url)) {
+      setNonEcommerceTab(true);
+      return false;
+    }
+    if (isKnownEcommerceUrl(tab.url)) {
+      setNonEcommerceTab(false);
+      return true;
+    }
+    try {
+      const checkRes = await chrome.tabs.sendMessage(tab.id, { action: 'CHECK_ECOMMERCE' });
+      const supported = Boolean(checkRes?.ecommerce);
+      setNonEcommerceTab(!supported);
+      return supported;
+    } catch {
+      // Fall back safely until Re-scan injects content script & verifies DOM
+      setNonEcommerceTab(false);
+      return true;
+    }
+  };
 
   const loadState = async () => {
     try {
@@ -76,7 +91,8 @@ export default function Popup() {
       }
 
       if (tab?.id) {
-        if (isExcludedUrl(tab.url)) {
+        const supported = await checkTabEcommerceSupport(tab);
+        if (!supported) {
           setTabScan(null);
           setErrorMsg('');
           chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', tabId: tab.id }).catch(() => {});
@@ -135,7 +151,7 @@ export default function Popup() {
     setEnabled(next);
     await chrome.storage.local.set({ scannerEnabled: next });
     if (activeTab?.id) {
-      if (!next || isExcludedUrl(activeTab.url)) {
+      if (!next || isExcludedTab) {
         chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
       } else {
         await handleRescan();
@@ -172,7 +188,8 @@ export default function Popup() {
 
     try {
       const extractRes = await extractSnippetsWithFallback(activeTab.id);
-      if (extractRes?.excluded) {
+      if (extractRes?.excluded || extractRes?.nonEcommerce) {
+        setNonEcommerceTab(true);
         setTabScan(null);
         setScanning(false);
         return;
@@ -370,9 +387,9 @@ export default function Popup() {
           <div className="ext-empty">
             <ShieldCheck size={20} style={{ color: 'var(--ext-accent)', marginBottom: '5px' }} />
             <div style={{ fontWeight: 600, color: 'var(--ext-text)', marginBottom: '2px' }}>
-              Scanning paused on this page
+              E-commerce protection only
             </div>
-            <div>PatternGuard does not scan localhost dashboard or browser system pages.</div>
+            <div>PatternGuard pauses automatically on non-shopping and system pages.</div>
           </div>
         ) : !tabScan ? (
           <div className="ext-empty">

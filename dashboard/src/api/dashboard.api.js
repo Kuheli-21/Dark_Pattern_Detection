@@ -26,11 +26,12 @@ export const getTrends = async (range = '7d') => {
   return response.data;
 };
 
-export const scanSnippets = async ({ url = 'https://live-playground.patternguard.ai', domain = 'live-playground.patternguard.ai', textSnippets = [] }) => {
+export const scanSnippets = async ({ url = 'https://live-playground.patternguard.ai', domain = 'live-playground.patternguard.ai', textSnippets = [], skipSave = true }) => {
   const response = await client.post('/scan', {
     url,
     domain,
     textSnippets,
+    skipSave,
   });
   return response.data;
 };

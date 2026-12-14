@@ -3,6 +3,50 @@ const aiService = require('../services/aiService');
 const Website = require('../models/Website');
 const Detection = require('../models/Detection');
 
+const NON_ECOMMERCE_HOSTS = [
+  'localhost',
+  '127.0.0.1',
+  'youtube.com',
+  'youtu.be',
+  'google.com',
+  'gmail.com',
+  'mail.google.com',
+  'docs.google.com',
+  'drive.google.com',
+  'github.com',
+  'gitlab.com',
+  'stackoverflow.com',
+  'chatgpt.com',
+  'openai.com',
+  'claude.ai',
+  'gemini.google.com',
+  'perplexity.ai',
+  'twitter.com',
+  'x.com',
+  'facebook.com',
+  'instagram.com',
+  'reddit.com',
+  'linkedin.com',
+  'discord.com',
+  'slack.com',
+  'notion.so',
+  'figma.com',
+  'wikipedia.org',
+  'whatsapp.com',
+  'netflix.com',
+  'spotify.com',
+  'twitch.tv',
+  'zoom.us',
+  'medium.com',
+];
+
+const isBlockedNonEcommerceDomain = (domain) => {
+  const host = (domain || '').toLowerCase().trim();
+  if (!host) return true;
+  if (host.startsWith('shopping.google.')) return false;
+  return NON_ECOMMERCE_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`));
+};
+
 const getCategoryForSnippet = (snippet) => {
   const lower = snippet?.toLowerCase() || '';
   if (lower.includes('risk') || lower.includes('no thanks') || lower.includes('prefer') || lower.includes('hate saving') || lower.includes('miss out')) {
@@ -51,9 +95,19 @@ const handleScan = async (req, res, next) => {
       url: req.body.url,
       domain: req.body.domain,
       textSnippets: req.body.textSnippets || req.body.snippets || [],
+      skipSave: Boolean(req.body.skipSave),
     };
 
     const validated = scanSchema.parse(body);
+
+    if (!validated.skipSave && isBlockedNonEcommerceDomain(validated.domain)) {
+      return res.status(400).json({
+        error: {
+          message: 'PatternGuard is built strictly for e-commerce and shopping websites.',
+          code: 'NON_ECOMMERCE_DOMAIN',
+        },
+      });
+    }
 
     // Call AI microservice
     const aiResponse = await aiService.predict(validated.textSnippets);
@@ -63,13 +117,37 @@ const handleScan = async (req, res, next) => {
       ? aiResponse
       : aiResponse.predictions || [];
 
-    // Fix 2: Filter out null confidence entries (e.g. empty / whitespace-only snippets)
+    // Filter out null confidence entries (e.g. empty / whitespace-only snippets)
     const validPredictions = predictions.filter(
       (item) => item && item.confidence !== null && item.confidence !== undefined
     );
 
     const snippetCount = validPredictions.length;
     const detectionCount = validPredictions.filter((item) => item.isDarkPattern === true).length;
+
+    const results = validPredictions.map((item) => {
+      const textSnippet = item.text || item.snippetText || '';
+      const isDark = Boolean(item.isDarkPattern);
+      return {
+        text: textSnippet,
+        snippet: textSnippet,
+        isDarkPattern: isDark,
+        patternType: isDark ? getCategoryForSnippet(textSnippet) : null,
+        confidence: Number(item.confidence),
+      };
+    });
+
+    if (validated.skipSave) {
+      return res.status(200).json({
+        domain: validated.domain,
+        riskScore: snippetCount > 0 ? Math.round((detectionCount / snippetCount) * 100) : 0,
+        totalScans: snippetCount,
+        totalDetections: detectionCount,
+        scannedCount: snippetCount,
+        detectedCount: detectionCount,
+        results,
+      });
+    }
 
     // Atomically recalculate Website risk score
     const website = await Website.upsertAndRecalculateScore(
@@ -96,19 +174,6 @@ const handleScan = async (req, res, next) => {
 
       await Detection.insertMany(detectionDocs);
     }
-
-    // Format response
-    const results = validPredictions.map((item) => {
-      const textSnippet = item.text || item.snippetText || '';
-      const isDark = Boolean(item.isDarkPattern);
-      return {
-        text: textSnippet,
-        snippet: textSnippet,
-        isDarkPattern: isDark,
-        patternType: isDark ? getCategoryForSnippet(textSnippet) : null,
-        confidence: Number(item.confidence),
-      };
-    });
 
     return res.status(200).json({
       domain: website.domain,

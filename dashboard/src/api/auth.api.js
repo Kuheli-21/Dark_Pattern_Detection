@@ -8,8 +8,12 @@ export const loginApi = async (email, password) => {
   return response.data;
 };
 
-export const signupApi = async (email, password) => {
-  const response = await client.post('/auth/signup', { email, password });
+export const signupApi = async (email, password, name) => {
+  const payload = { email, password };
+  if (typeof name === 'string' && name.trim()) {
+    payload.name = name.trim();
+  }
+  const response = await client.post('/auth/signup', payload);
   if (response.data.accessToken) {
     setAccessToken(response.data.accessToken);
   }

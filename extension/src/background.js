@@ -1,3 +1,5 @@
+import { isSystemOrLocalUrl, isNonEcommerceHost } from './utils/ecommerce';
+
 // Chrome Extension Manifest V3 Background Service Worker
 
 console.log('🛡️ [PatternGuard Service Worker] Initialized');
@@ -14,21 +16,7 @@ function getPageKey(url) {
 }
 
 function isExcludedUrl(url) {
-  if (!url || typeof url !== 'string') return true;
-  try {
-    const u = new URL(url);
-    const proto = u.protocol.toLowerCase();
-    if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
-      return true;
-    }
-    const host = u.hostname.toLowerCase();
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
-      return true;
-    }
-    return false;
-  } catch {
-    return true;
-  }
+  return isSystemOrLocalUrl(url) || isNonEcommerceHost(url);
 }
 
 function clearTabState(tabId) {
@@ -89,12 +77,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return false;
     }
 
-    if (isExcludedUrl(url) || (domain && isExcludedUrl(`http://${domain}`))) {
+    if (isExcludedUrl(url) || (domain && isNonEcommerceHost(domain))) {
       clearTabState(tabId);
       sendResponse({
         success: false,
-        excluded: true,
-        error: 'Local dashboard & browser system pages are excluded from scanning.'
+        nonEcommerce: true,
+        error: 'PatternGuard works exclusively on e-commerce and shopping websites.'
       });
       return false;
     }

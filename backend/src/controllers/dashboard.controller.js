@@ -1,12 +1,13 @@
 const Website = require('../models/Website');
 const Detection = require('../models/Detection');
+const aiService = require('../services/aiService');
 
 /**
  * Get dashboard overview metrics
  */
 const getOverview = async (req, res, next) => {
   try {
-    const [totalWebsites, highRiskWebsites, websiteAgg, detectionAgg, topPatternTypes, recentDetections] =
+    const [totalWebsites, highRiskWebsites, websiteAgg, detectionAgg, topPatternTypes, recentDetections, aiUp] =
       await Promise.all([
         Website.countDocuments(),
         Website.countDocuments({ totalDetections: { $gt: 0 } }),
@@ -31,6 +32,7 @@ const getOverview = async (req, res, next) => {
           .populate('websiteId', 'domain riskScore')
           .sort({ createdAt: -1 })
           .limit(5),
+        aiService.checkHealth(),
       ]);
 
     const stats = websiteAgg[0] || { totalScans: 0, totalDetections: 0, avgRiskScore: 0 };
@@ -43,12 +45,14 @@ const getOverview = async (req, res, next) => {
         totalDarkPatternsDetected: stats.totalDetections,
         averageRiskScore: Math.round(stats.avgRiskScore || 0),
       },
+      serviceHealth: {
+        backendUp: true,
+        aiUp: Boolean(aiUp),
+      },
       topPatternTypes: topPatternTypes.map((item) => ({
         patternType: item._id,
         count: item.count,
       })),
-      binaryModelNote:
-        'The AI service operates strictly as a binary classifier. Detected patterns are assigned the standard patternType "dark-pattern".',
       recentDetections,
     });
   } catch (error) {

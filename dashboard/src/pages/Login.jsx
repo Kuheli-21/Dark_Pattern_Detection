@@ -25,6 +25,10 @@ export function Login() {
     e.preventDefault();
     setLocalError('');
 
+    if (mode === 'signup' && !name.trim()) {
+      setLocalError('Please enter your display name.');
+      return;
+    }
     if (!email.trim() || !password) {
       setLocalError('Please enter both your email and password.');
       return;
@@ -220,6 +224,7 @@ export function Login() {
                   <User size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                   <input
                     type="text"
+                    required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Priyanshu Das"

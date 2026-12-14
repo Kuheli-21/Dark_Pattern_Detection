@@ -18,7 +18,6 @@ const TRAPS = [
     id: 'scarcity',
     category: 'Fake Scarcity',
     severity: 'High Risk',
-    confidence: 0.94,
     text: 'Hurry! Only 1 unit left in stock — 24 people are checking out right now!',
     explanation:
       'Synthetic scarcity and unverified viewer counters pressure buyers into skipping price comparison.'
@@ -27,7 +26,6 @@ const TRAPS = [
     id: 'preselection',
     category: 'Preselection',
     severity: 'Medium Risk',
-    confidence: 0.91,
     text: 'Include Priority Damage Shield (+$18.99/mo auto-renewing warranty)',
     explanation:
       'Pre-checked paid protection plans silently inflate cart value unless the shopper actively opts out.'
@@ -36,7 +34,6 @@ const TRAPS = [
     id: 'hidden-cost',
     category: 'Hidden Costs',
     severity: 'High Risk',
-    confidence: 0.93,
     text: 'Mandatory Platform Convenience & Handling Fee: $12.50',
     explanation:
       'Unavoidable surcharges revealed only on the final payment step obscure the true advertised price.'
@@ -45,7 +42,6 @@ const TRAPS = [
     id: 'confirmshaming',
     category: 'Confirmshaming',
     severity: 'Medium Risk',
-    confidence: 0.89,
     text: 'No thanks, I prefer paying full price and losing member perks.',
     explanation:
       'Guilt-inducing decline labels shame users emotionally for turning down an upsell or newsletter.'
@@ -258,7 +254,7 @@ export function CheckoutSimulator() {
           {protectedMode && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.45rem' }}>
               <span className="pg-badge pg-badge-danger" style={{ fontSize: '0.67rem' }}>
-                <ShieldAlert size={11} /> FAKE SCARCITY • 94%
+                <ShieldAlert size={11} /> FAKE SCARCITY
               </span>
               <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
                 <Eye size={12} /> Click to inspect
@@ -322,7 +318,7 @@ export function CheckoutSimulator() {
           {protectedMode && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '0.45rem', flexWrap: 'wrap', gap: '0.4rem' }}>
               <span className="pg-badge pg-badge-warning" style={{ fontSize: '0.67rem' }}>
-                <AlertTriangle size={11} /> PRESELECTION • 91%
+                <AlertTriangle size={11} /> PRESELECTION
               </span>
               {warrantyChecked && (
                 <button
@@ -377,7 +373,7 @@ export function CheckoutSimulator() {
           {protectedMode && (
             <div style={{ marginTop: '0.42rem' }}>
               <span className="pg-badge pg-badge-danger" style={{ fontSize: '0.67rem' }}>
-                <ShieldAlert size={11} /> HIDDEN COSTS • 93%
+                <ShieldAlert size={11} /> HIDDEN COSTS
               </span>
             </div>
           )}
@@ -444,7 +440,7 @@ export function CheckoutSimulator() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                 <span className="pg-badge pg-badge-accent">{selectedTrap.category}</span>
                 <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                  Preview Match ({Math.round(selectedTrap.confidence * 100)}%)
+                  Demo Example (click Check Live to test model)
                 </span>
               </div>
 

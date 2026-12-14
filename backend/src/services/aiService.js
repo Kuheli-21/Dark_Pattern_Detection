@@ -82,7 +82,17 @@ const predict = async (textSnippets) => {
   };
 };
 
+const checkHealth = async () => {
+  try {
+    const res = await axios.get(`${env.AI_SERVICE_URL}/health`, { timeout: 1500 });
+    return res.status === 200;
+  } catch {
+    return false;
+  }
+};
+
 module.exports = {
   predict,
+  checkHealth,
   AiServiceError,
 };

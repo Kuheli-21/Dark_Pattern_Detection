@@ -72,10 +72,10 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const signup = async (email, password) => {
+  const signup = async (email, password, name) => {
     setError(null);
     try {
-      const data = await signupApi(email, password);
+      const data = await signupApi(email, password, name);
       const userProfile = normalizeUser(data.user, email);
       localStorage.setItem('user', JSON.stringify(userProfile));
       setUser(userProfile);

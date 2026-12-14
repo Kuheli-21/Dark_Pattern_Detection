@@ -428,9 +428,24 @@ export function Profile() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.83rem' }}>
             {[
-              { name: 'Saved History & Scores', endpoint: 'Stores your website safety reports', status: statsError ? 'Offline' : 'Connected', ok: !statsError },
-              { name: 'Smart Trick Detection', endpoint: 'Skips normal prices & checks wording', status: 'Active', ok: true },
-              { name: 'Browser Extension Sync', endpoint: 'Updates alerts automatically from tabs', status: 'Real-time Sync', ok: true }
+              {
+                name: 'Saved History & Scores',
+                endpoint: 'Stores your e-commerce website reports',
+                status: statsError ? 'Offline' : 'Connected',
+                ok: !statsError
+              },
+              {
+                name: 'Smart Trick Detection',
+                endpoint: 'Skips normal prices & checks wording live',
+                status: statsError ? 'Offline' : stats?.serviceHealth?.aiUp ? 'Online' : 'Unavailable',
+                ok: !statsError && Boolean(stats?.serviceHealth?.aiUp)
+              },
+              {
+                name: 'Browser Extension Sync',
+                endpoint: 'Scans e-commerce websites automatically',
+                status: statsError ? 'Offline' : 'Connected',
+                ok: !statsError
+              }
             ].map((svc) => (
               <div
                 key={svc.name}
