@@ -87,12 +87,20 @@ function extractPageTextSnippets() {
   return { textSnippets, textNodeMap };
 }
 
-function runDOMScan({ force = false, onComplete } = {}) {
-  const hostname = window.location.hostname;
-  const port = window.location.port;
+function isExcludedPage() {
+  const host = (window.location.hostname || '').toLowerCase();
+  const proto = (window.location.protocol || '').toLowerCase();
+  if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
+    return true;
+  }
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
 
-  if ((hostname === 'localhost' || hostname === '127.0.0.1') && port === '5173') {
-    if (onComplete) onComplete({ success: false, skipped: true });
+function runDOMScan({ force = false, onComplete } = {}) {
+  if (isExcludedPage()) {
+    clearAllOverlays();
+    chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', url: window.location.href }).catch(() => {});
+    if (onComplete) onComplete({ success: false, excluded: true });
     return;
   }
 
@@ -218,6 +226,18 @@ if (!window.__patternGuardInjected) {
       }
 
       if (message.action === 'EXTRACT_SNIPPETS') {
+        if (isExcludedPage()) {
+          clearAllOverlays();
+          chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', url: window.location.href }).catch(() => {});
+          sendResponse({
+            success: false,
+            excluded: true,
+            url: window.location.href,
+            domain: window.location.hostname,
+            textSnippets: [],
+          });
+          return false;
+        }
         resetPageTrackingIfNavigated();
         const { textSnippets } = extractPageTextSnippets();
         textSnippets.forEach((s) => scannedSnippetsSet.add(s));
@@ -232,6 +252,10 @@ if (!window.__patternGuardInjected) {
 
       if (message.action === 'APPLY_SCAN_RESULTS') {
         clearAllOverlays();
+        if (isExcludedPage()) {
+          sendResponse({ success: false, excluded: true });
+          return false;
+        }
         const { textNodeMap } = extractPageTextSnippets();
         if (Array.isArray(message.results)) {
           handleScanResults(message.results, textNodeMap);

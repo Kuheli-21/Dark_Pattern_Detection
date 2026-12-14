@@ -15,6 +15,31 @@ import './Popup.css';
 
 const DASHBOARD_URL = 'http://localhost:5173/overview';
 
+function getPageKey(url) {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return url;
+  }
+}
+
+function isExcludedUrl(url) {
+  if (!url || typeof url !== 'string') return true;
+  try {
+    const u = new URL(url);
+    const proto = u.protocol.toLowerCase();
+    if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
+      return true;
+    }
+    const host = u.hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return true;
+  }
+}
+
 function getRiskClass(score) {
   if (score >= 70) return 'high';
   if (score >= 35) return 'medium';
@@ -35,6 +60,8 @@ export default function Popup() {
     document.documentElement.setAttribute('data-ext-theme', theme);
   }, [theme]);
 
+  const isExcludedTab = useMemo(() => isExcludedUrl(activeTab?.url), [activeTab?.url]);
+
   const loadState = async () => {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -48,10 +75,22 @@ export default function Popup() {
         setEnabled(storage.scannerEnabled);
       }
 
-      if (tab?.id && storage.scansByTab?.[tab.id]) {
-        const stored = storage.scansByTab[tab.id];
-        setTabScan(stored);
-        if (stored.error) setErrorMsg(stored.error);
+      if (tab?.id) {
+        if (isExcludedUrl(tab.url)) {
+          setTabScan(null);
+          setErrorMsg('');
+          chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', tabId: tab.id }).catch(() => {});
+          chrome.tabs.sendMessage(tab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
+          return;
+        }
+
+        const stored = storage.scansByTab?.[tab.id];
+        if (stored && getPageKey(stored.url) === getPageKey(tab.url)) {
+          setTabScan(stored);
+          if (stored.error) setErrorMsg(stored.error);
+        } else {
+          setTabScan(null);
+        }
       }
     } catch (err) {
       setErrorMsg(err?.message || 'Unable to inspect active browser tab.');
@@ -67,17 +106,23 @@ export default function Popup() {
         setEnabled(Boolean(changes.scannerEnabled.newValue));
       }
       if (changes.scansByTab && activeTab?.id) {
+        if (isExcludedUrl(activeTab.url)) {
+          setTabScan(null);
+          return;
+        }
         const updated = changes.scansByTab.newValue?.[activeTab.id];
-        if (updated) {
+        if (updated && getPageKey(updated.url) === getPageKey(activeTab.url)) {
           setTabScan(updated);
           setErrorMsg(updated.error || '');
+        } else if (!updated) {
+          setTabScan(null);
         }
       }
     };
 
     chrome.storage.onChanged.addListener(onChanged);
     return () => chrome.storage.onChanged.removeListener(onChanged);
-  }, [activeTab?.id]);
+  }, [activeTab?.id, activeTab?.url]);
 
   const toggleTheme = async () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -90,26 +135,49 @@ export default function Popup() {
     setEnabled(next);
     await chrome.storage.local.set({ scannerEnabled: next });
     if (activeTab?.id) {
-      if (!next) {
+      if (!next || isExcludedUrl(activeTab.url)) {
         chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
-      } else if (Array.isArray(tabScan?.results) && tabScan.results.length > 0) {
-        chrome.tabs
-          .sendMessage(activeTab.id, { action: 'APPLY_SCAN_RESULTS', results: tabScan.results })
-          .catch(() => {});
       } else {
-        handleRescan();
+        await handleRescan();
       }
+    }
+  };
+
+  const extractSnippetsWithFallback = async (tabId) => {
+    try {
+      return await chrome.tabs.sendMessage(tabId, { action: 'EXTRACT_SNIPPETS' });
+    } catch {
+      // Content script might not be attached yet (tab opened prior to extension reload)
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ['content-script.js']
+      });
+      return await chrome.tabs.sendMessage(tabId, { action: 'EXTRACT_SNIPPETS' });
     }
   };
 
   const handleRescan = async () => {
     if (!activeTab?.id) return;
+    if (isExcludedUrl(activeTab.url)) {
+      setTabScan(null);
+      setErrorMsg('');
+      chrome.runtime.sendMessage({ action: 'CLEAR_TAB_CACHE', tabId: activeTab.id }).catch(() => {});
+      chrome.tabs.sendMessage(activeTab.id, { action: 'CLEAR_OVERLAYS' }).catch(() => {});
+      return;
+    }
+
     setScanning(true);
     setErrorMsg('');
     setSelectedCategory('ALL');
 
     try {
-      const extractRes = await chrome.tabs.sendMessage(activeTab.id, { action: 'EXTRACT_SNIPPETS' });
+      const extractRes = await extractSnippetsWithFallback(activeTab.id);
+      if (extractRes?.excluded) {
+        setTabScan(null);
+        setScanning(false);
+        return;
+      }
+
       const snippets = extractRes?.textSnippets || extractRes?.snippets || [];
       const extractedOk = extractRes?.success ?? extractRes?.ok ?? snippets.length > 0;
 
@@ -298,7 +366,15 @@ export default function Popup() {
         )}
 
         {/* Flagged Items List */}
-        {!tabScan ? (
+        {isExcludedTab ? (
+          <div className="ext-empty">
+            <ShieldCheck size={20} style={{ color: 'var(--ext-accent)', marginBottom: '5px' }} />
+            <div style={{ fontWeight: 600, color: 'var(--ext-text)', marginBottom: '2px' }}>
+              Scanning paused on this page
+            </div>
+            <div>PatternGuard does not scan localhost dashboard or browser system pages.</div>
+          </div>
+        ) : !tabScan ? (
           <div className="ext-empty">
             This page has not been scanned yet. Click <strong>Re-scan Page</strong> below to check for tricky wording.
           </div>
@@ -352,7 +428,7 @@ export default function Popup() {
         <button
           type="button"
           onClick={handleRescan}
-          disabled={scanning}
+          disabled={scanning || isExcludedTab}
           className="ext-btn ext-btn-secondary"
         >
           <RefreshCw size={13} className={scanning ? 'ext-spin' : ''} />

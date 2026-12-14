@@ -13,26 +13,89 @@ function getPageKey(url) {
   }
 }
 
-// Clean up per-tab scan cache when a tab closes
+function isExcludedUrl(url) {
+  if (!url || typeof url !== 'string') return true;
+  try {
+    const u = new URL(url);
+    const proto = u.protocol.toLowerCase();
+    if (['chrome:', 'edge:', 'about:', 'chrome-extension:', 'moz-extension:', 'devtools:'].includes(proto)) {
+      return true;
+    }
+    const host = u.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function clearTabState(tabId) {
+  if (!tabId) return;
+  if (chrome.action) {
+    chrome.action.setBadgeText({ text: '', tabId }).catch?.(() => {});
+  }
+  chrome.storage.local.get(['scansByTab'], (res) => {
+    const scansByTab = res.scansByTab || {};
+    if (scansByTab[tabId]) {
+      delete scansByTab[tabId];
+      chrome.storage.local.set({ scansByTab });
+    }
+  });
+}
+
+// Clean up per-tab scan cache when a tab closes or navigates to a different page
 if (chrome.tabs && chrome.tabs.onRemoved) {
-  chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.tabs.onRemoved.addListener((tabId) => clearTabState(tabId));
+}
+
+if (chrome.tabs && chrome.tabs.onUpdated) {
+  chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+    if (!changeInfo.url) return;
+    if (isExcludedUrl(changeInfo.url)) {
+      clearTabState(tabId);
+      return;
+    }
+    const nextKey = getPageKey(changeInfo.url);
     chrome.storage.local.get(['scansByTab'], (res) => {
       const scansByTab = res.scansByTab || {};
-      if (scansByTab[tabId]) {
+      const existing = scansByTab[tabId];
+      if (existing && getPageKey(existing.url) !== nextKey) {
         delete scansByTab[tabId];
         chrome.storage.local.set({ scansByTab });
+        if (chrome.action) {
+          chrome.action.setBadgeText({ text: '', tabId }).catch?.(() => {});
+        }
       }
     });
   });
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'CLEAR_TAB_CACHE') {
+    const tabId = sender.tab ? sender.tab.id : request.tabId;
+    clearTabState(tabId);
+    sendResponse({ success: true });
+    return false;
+  }
+
   if (request.action === 'SCAN_TEXT') {
     const tabId = sender.tab ? sender.tab.id : request.tabId;
     const { url, domain, textSnippets = [], incremental = false } = request;
 
     if (!tabId) {
       sendResponse({ success: false, error: 'Missing active tab identifier.' });
+      return false;
+    }
+
+    if (isExcludedUrl(url) || (domain && isExcludedUrl(`http://${domain}`))) {
+      clearTabState(tabId);
+      sendResponse({
+        success: false,
+        excluded: true,
+        error: 'Local dashboard & browser system pages are excluded from scanning.'
+      });
       return false;
     }
 
@@ -179,12 +242,12 @@ async function performScanApi(url, domain, textSnippets) {
   } catch (err) {
     clearTimeout(timeoutId);
     if (err.name === 'AbortError') {
-      throw new Error('Scan request timed out. Check backend (:5000) and AI server (:8000).');
+      throw new Error('Scan timed out. Please try again.');
     }
     throw new Error(
       err.message?.includes('Failed to fetch')
-        ? 'Backend server is offline (http://localhost:5000).'
-        : err.message || 'Backend connection failed.'
+        ? 'PatternGuard service is currently offline.'
+        : err.message || 'Could not complete scan.'
     );
   }
 }
