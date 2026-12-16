@@ -15,6 +15,9 @@ const dashboardRoutes = require('./routes/dashboard.routes');
 
 const app = express();
 
+// Trust first reverse proxy (Render / Vercel rewrites) for rate limiting & secure cookies
+app.set('trust proxy', 1);
+
 // Global Security Headers
 app.use(helmet());
 

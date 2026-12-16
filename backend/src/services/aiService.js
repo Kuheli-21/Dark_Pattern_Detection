@@ -33,7 +33,7 @@ const predict = async (textSnippets) => {
     const payload = { snippets: batch };
     const attemptRequest = async () => {
       return await axios.post(targetUrl, payload, {
-        timeout: 5000,
+        timeout: 25000,
         headers: {
           'Content-Type': 'application/json',
         },
@@ -84,7 +84,7 @@ const predict = async (textSnippets) => {
 
 const checkHealth = async () => {
   try {
-    const res = await axios.get(`${env.AI_SERVICE_URL}/health`, { timeout: 1500 });
+    const res = await axios.get(`${env.AI_SERVICE_URL}/health`, { timeout: 5000 });
     return res.status === 200;
   } catch {
     return false;
