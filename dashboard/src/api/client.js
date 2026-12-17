@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios from "axios";
 
 // In-memory access token storage
 let memoryAccessToken = null;
@@ -12,42 +12,76 @@ export const getAccessToken = () => {
 };
 
 export const inferCategoryFromText = (snippet) => {
-  const lower = (snippet || '').toLowerCase();
-  if (lower.includes('risk') || lower.includes('no thanks') || lower.includes('prefer')) {
-    return 'Confirmshaming';
+  const lower = (snippet || "").toLowerCase();
+  if (
+    lower.includes("risk") ||
+    lower.includes("no thanks") ||
+    lower.includes("prefer")
+  ) {
+    return "Confirmshaming";
   }
-  if (lower.includes('warranty') || lower.includes('basket') || lower.includes('add')) {
-    return 'Sneak into Basket';
+  if (
+    lower.includes("warranty") ||
+    lower.includes("basket") ||
+    lower.includes("add")
+  ) {
+    return "Sneak into Basket";
   }
-  if (lower.includes('left') || lower.includes('stock') || lower.includes('hurry')) {
-    return 'Fake Scarcity';
+  if (
+    lower.includes("left") ||
+    lower.includes("stock") ||
+    lower.includes("hurry")
+  ) {
+    return "Fake Scarcity";
   }
-  if (lower.includes('bill') || lower.includes('recur') || lower.includes('subscribe') || lower.includes('try free')) {
-    return 'Subscription Trap';
+  if (
+    lower.includes("bill") ||
+    lower.includes("recur") ||
+    lower.includes("subscribe") ||
+    lower.includes("try free")
+  ) {
+    return "Subscription Trap";
   }
-  if (lower.includes('fee') || lower.includes('charge') || lower.includes('processing')) {
-    return 'Hidden Costs';
+  if (
+    lower.includes("fee") ||
+    lower.includes("charge") ||
+    lower.includes("processing")
+  ) {
+    return "Hidden Costs";
   }
-  if (lower.includes('close') || lower.includes('switch') || lower.includes('bait')) {
-    return 'Bait and Switch';
+  if (
+    lower.includes("close") ||
+    lower.includes("switch") ||
+    lower.includes("bait")
+  ) {
+    return "Bait and Switch";
   }
-  if (lower.includes('other people') || lower.includes('shoppers') || lower.includes('social proof') || lower.includes('looking at')) {
-    return 'Fake Social Proof';
+  if (
+    lower.includes("other people") ||
+    lower.includes("shoppers") ||
+    lower.includes("social proof") ||
+    lower.includes("looking at")
+  ) {
+    return "Fake Social Proof";
   }
-  if (lower.includes('popup') || lower.includes('nag')) {
-    return 'Nagging';
+  if (lower.includes("popup") || lower.includes("nag")) {
+    return "Nagging";
   }
-  if (lower.includes('preselected') || lower.includes('default') || lower.includes('pre-ticked')) {
-    return 'Preselection';
+  if (
+    lower.includes("preselected") ||
+    lower.includes("default") ||
+    lower.includes("pre-ticked")
+  ) {
+    return "Preselection";
   }
-  return 'Forced Action';
+  return "Forced Action";
 };
 
 const client = axios.create({
-  baseURL: '/api',
+  baseURL: "/api",
   withCredentials: true,
   headers: {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
   },
   timeout: 10000,
 });
@@ -74,7 +108,7 @@ client.interceptors.request.use(
     }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error) => Promise.reject(error),
 );
 
 // Response Interceptor: Handle 401 Token Refresh & Real Backend Errors (No Mock Fallback)
@@ -85,23 +119,27 @@ client.interceptors.response.use(
 
     const isBackendDown =
       !error.response ||
-      error.code === 'ERR_NETWORK' ||
-      error.code === 'ECONNREFUSED' ||
-      error.code === 'ERR_CONNECTION_REFUSED' ||
+      error.code === "ERR_NETWORK" ||
+      error.code === "ECONNREFUSED" ||
+      error.code === "ERR_CONNECTION_REFUSED" ||
       [502, 503, 504].includes(error.response?.status);
 
     if (isBackendDown) {
       error.isBackendUnavailable = true;
       error.friendlyMessage =
-        'Cannot reach the backend API (port 5000). Ensure Express backend and MongoDB are running.';
+        "Cannot reach the backend API (port 5000). Ensure Express backend and MongoDB are running.";
       return Promise.reject(error);
     }
 
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry
+    ) {
       if (
-        originalRequest.url?.includes('/auth/refresh') ||
-        originalRequest.url?.includes('/auth/login') ||
-        originalRequest.url?.includes('/auth/signup')
+        originalRequest.url?.includes("/auth/refresh") ||
+        originalRequest.url?.includes("/auth/login") ||
+        originalRequest.url?.includes("/auth/signup")
       ) {
         return Promise.reject(error);
       }
@@ -121,7 +159,7 @@ client.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const refreshResponse = await client.post('/auth/refresh');
+        const refreshResponse = await client.post("/auth/refresh");
         const newToken = refreshResponse.data.accessToken;
         setAccessToken(newToken);
         processQueue(null, newToken);
@@ -130,7 +168,7 @@ client.interceptors.response.use(
       } catch (refreshErr) {
         processQueue(refreshErr, null);
         setAccessToken(null);
-        window.dispatchEvent(new Event('auth:logout'));
+        window.dispatchEvent(new Event("auth:logout"));
         return Promise.reject(refreshErr);
       } finally {
         isRefreshing = false;
@@ -138,7 +176,7 @@ client.interceptors.response.use(
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 export default client;
