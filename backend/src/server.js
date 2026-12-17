@@ -23,17 +23,21 @@ app.set('trust proxy', 1);
 app.use(helmet());
 
 // CORS Configuration
-const allowedOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim());
+const allowedOrigins = env.CORS_ORIGINS.split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 app.use(
   cors({
     origin: (origin, callback) => {
       // Allow requests with no origin (like mobile apps, curl, or extension content scripts)
       if (!origin) return callback(null, true);
+      const normalizedOrigin = origin.replace(/\/+$/, '');
       if (
         allowedOrigins.includes('*') ||
-        allowedOrigins.includes(origin) ||
-        origin.startsWith('chrome-extension://') ||
-        origin.startsWith('moz-extension://')
+        allowedOrigins.includes(normalizedOrigin) ||
+        normalizedOrigin.endsWith('.vercel.app') ||
+        normalizedOrigin.startsWith('chrome-extension://') ||
+        normalizedOrigin.startsWith('moz-extension://')
       ) {
         return callback(null, true);
       }
