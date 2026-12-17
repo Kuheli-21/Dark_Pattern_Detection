@@ -61,7 +61,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"detail": "An internal error occurred running model inference."}
     )
 
-@app.get("/health", response_model=HealthResponse)
+@app.api_route("/health", methods=["GET", "HEAD"], response_model=HealthResponse)
 async def health():
     model_loaded = (
         model_manager.model is not None and 
