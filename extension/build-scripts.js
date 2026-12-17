@@ -25,6 +25,7 @@ async function buildExtension() {
     format: 'iife',
     target: ['chrome100'],
     loader: { '.js': 'jsx', '.jsx': 'jsx' },
+    jsx: 'automatic',
     minify: false,
     define: { 'process.env.NODE_ENV': '"production"' },
   });

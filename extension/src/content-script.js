@@ -6,7 +6,33 @@ import { detectEcommerceDom } from './utils/ecommerce';
 console.log('🛡️ [PatternGuard Content Script] Active');
 
 let scanDebounceTimer = null;
+let domObserver = null;
 const DEBOUNCE_DELAY_MS = 1000;
+
+function isExtensionContextValid() {
+  try {
+    return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
+  } catch {
+    return false;
+  }
+}
+
+function safeSendMessage(payload, callback) {
+  if (!isExtensionContextValid()) {
+    if (domObserver) domObserver.disconnect();
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    return;
+  }
+  try {
+    if (callback) {
+      chrome.runtime.sendMessage(payload, callback);
+    } else {
+      Promise.resolve(chrome.runtime.sendMessage(payload)).catch(() => {});
+    }
+  } catch {
+    if (domObserver) domObserver.disconnect();
+  }
+}
 
 let injectedElementsMap = new WeakSet();
 let scannedSnippetsSet = new Set();
@@ -93,11 +119,15 @@ function isSupportedEcommercePage() {
 }
 
 function runDOMScan({ force = false, onComplete } = {}) {
+  if (!isExtensionContextValid()) {
+    if (domObserver) domObserver.disconnect();
+    if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+    return;
+  }
+
   if (!isSupportedEcommercePage()) {
     clearAllOverlays();
-    chrome.runtime
-      .sendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href })
-      .catch(() => {});
+    safeSendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href });
     if (onComplete) onComplete({ success: false, nonEcommerce: true });
     return;
   }
@@ -129,25 +159,25 @@ function runDOMScan({ force = false, onComplete } = {}) {
       incremental: !force,
     };
 
-    try {
-      chrome.runtime.sendMessage(payload, (response) => {
-        if (chrome.runtime.lastError) {
+    safeSendMessage(payload, (response) => {
+      if (!isExtensionContextValid() || chrome.runtime.lastError) {
+        if (chrome.runtime?.lastError) {
           console.warn('⚠️ Extension runtime message error:', chrome.runtime.lastError.message);
-          if (onComplete) onComplete({ success: false, error: chrome.runtime.lastError.message });
-          return;
         }
+        if (onComplete) {
+          onComplete({ success: false, error: chrome.runtime?.lastError?.message || 'Extension context invalidated' });
+        }
+        return;
+      }
 
-        if (response && response.success && response.data && response.data.results) {
-          handleScanResults(response.data.results, textNodeMap);
-        }
-        if (onComplete) onComplete(response || { success: false });
-      });
-    } catch (err) {
-      console.error('❌ Failed to relay message to background service worker:', err);
-      if (onComplete) onComplete({ success: false, error: err.message });
-    }
+      if (response && response.success && response.data && response.data.results) {
+        handleScanResults(response.data.results, textNodeMap);
+      }
+      if (onComplete) onComplete(response || { success: false });
+    });
   };
 
+  if (!isExtensionContextValid()) return;
   try {
     chrome.storage.local.get(['scannerEnabled'], (result) => {
       if (chrome.runtime.lastError) {
@@ -240,9 +270,7 @@ if (!window.__patternGuardInjected) {
       if (message.action === 'EXTRACT_SNIPPETS') {
         if (!isSupportedEcommercePage()) {
           clearAllOverlays();
-          chrome.runtime
-            .sendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href })
-            .catch(() => {});
+          safeSendMessage({ action: 'CLEAR_TAB_CACHE', nonEcommerce: true, url: window.location.href });
           sendResponse({
             success: false,
             nonEcommerce: true,
@@ -292,7 +320,13 @@ if (!window.__patternGuardInjected) {
     window.addEventListener('DOMContentLoaded', () => runDOMScan());
   }
 
-  const observer = new MutationObserver((mutations) => {
+  domObserver = new MutationObserver((mutations) => {
+    if (!isExtensionContextValid()) {
+      domObserver.disconnect();
+      if (scanDebounceTimer) clearTimeout(scanDebounceTimer);
+      return;
+    }
+
     const onlyShadowHostMutations = mutations.every(
       (m) => m.target && m.target.classList && m.target.classList.contains('dark-pattern-shadow-host')
     );
@@ -305,7 +339,7 @@ if (!window.__patternGuardInjected) {
   });
 
   if (document.body) {
-    observer.observe(document.body, {
+    domObserver.observe(document.body, {
       childList: true,
       subtree: true,
       characterData: true,
