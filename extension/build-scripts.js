@@ -4,12 +4,11 @@ import fs from 'fs';
 async function buildExtension() {
   console.log('📦 Bundling extension background.js and content-script.js...');
 
-  // Ensure dist directory exists
   if (!fs.existsSync('dist')) {
     fs.mkdirSync('dist');
   }
 
-  // Bundle service worker background.js
+  // Chromium bundle (Chrome / Brave / Edge / Opera)
   await esbuild.build({
     entryPoints: ['src/background.js'],
     bundle: true,
@@ -19,7 +18,6 @@ async function buildExtension() {
     minify: false,
   });
 
-  // Bundle content-script.js (including React overlay dependencies)
   await esbuild.build({
     entryPoints: ['src/content-script.js'],
     bundle: true,
@@ -31,13 +29,27 @@ async function buildExtension() {
     define: { 'process.env.NODE_ENV': '"production"' },
   });
 
-  // Copy manifest.json and icons/ to dist
   fs.copyFileSync('manifest.json', 'dist/manifest.json');
   if (fs.existsSync('icons')) {
     fs.cpSync('icons', 'dist/icons', { recursive: true });
   }
 
-  console.log('✅ Extension build complete! Extension dist folder ready.');
+  // Firefox MV3 bundle (dist-firefox) using classic background.scripts
+  fs.rmSync('dist-firefox', { recursive: true, force: true });
+  fs.cpSync('dist', 'dist-firefox', { recursive: true });
+
+  await esbuild.build({
+    entryPoints: ['src/background.js'],
+    bundle: true,
+    outfile: 'dist-firefox/background.js',
+    format: 'iife',
+    target: ['firefox109'],
+    minify: false,
+  });
+
+  fs.copyFileSync('manifest.firefox.json', 'dist-firefox/manifest.json');
+
+  console.log('✅ Extension build complete! Chromium (dist/) and Firefox (dist-firefox/) ready.');
 }
 
 buildExtension().catch((err) => {
