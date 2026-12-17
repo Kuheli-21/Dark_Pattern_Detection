@@ -11,7 +11,11 @@ import {
   ChevronDown,
   Sparkles,
   Layers,
-  CheckCircle2
+  CheckCircle2,
+  Download,
+  X,
+  Copy,
+  Check
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -121,6 +125,18 @@ export function Landing() {
   const [selectedPattern, setSelectedPattern] = useState(PATTERN_GUIDE[0]);
   const [customTestText, setCustomTestText] = useState('');
   const [openFaq, setOpenFaq] = useState(0);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState('');
+
+  const handleCopyExtUrl = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      setTimeout(() => setCopiedUrl(''), 1500);
+    } catch {
+      // Clipboard unsupported
+    }
+  };
 
   const handleSendToClassifier = (sampleText) => {
     setCustomTestText(sampleText);
@@ -192,6 +208,14 @@ export function Landing() {
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="pg-btn pg-btn-secondary desktop-only"
+              style={{ padding: '0.5rem 0.9rem', fontSize: '0.83rem' }}
+            >
+              <Download size={14} /> Get Extension
+            </button>
             {user ? (
               <Link to="/overview" className="pg-btn pg-btn-ink" style={{ textDecoration: 'none', padding: '0.52rem 1rem', fontSize: '0.84rem' }}>
                 Open Console <ArrowRight size={15} />
@@ -271,6 +295,14 @@ export function Landing() {
               >
                 {user ? 'Open Dashboard' : 'Get Started Free'} <ArrowRight size={16} />
               </Link>
+              <button
+                type="button"
+                onClick={() => setInstallOpen(true)}
+                className="pg-btn pg-btn-ink"
+                style={{ padding: '0.72rem 1.25rem', fontSize: '0.92rem' }}
+              >
+                <Download size={16} style={{ color: '#f59e0b' }} /> Get Browser Extension
+              </button>
               <a
                 href="#taxonomy"
                 className="pg-btn pg-btn-secondary"
@@ -611,15 +643,163 @@ export function Landing() {
               Sign in to see website safety scores, browse saved warnings, and download your reports.
             </p>
           </div>
-          <Link
-            to={user ? '/overview' : '/login'}
-            className="pg-btn pg-btn-primary"
-            style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
-          >
-            {user ? 'Go to Dashboard' : 'Sign In to Console'} <ArrowRight size={16} />
-          </Link>
+          <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="pg-btn pg-btn-secondary"
+              style={{ padding: '0.72rem 1.2rem', fontSize: '0.9rem' }}
+            >
+              <Download size={15} /> Download Extension
+            </button>
+            <Link
+              to={user ? '/overview' : '/login'}
+              className="pg-btn pg-btn-primary"
+              style={{ textDecoration: 'none', padding: '0.72rem 1.35rem', fontSize: '0.92rem' }}
+            >
+              {user ? 'Go to Dashboard' : 'Sign In to Console'} <ArrowRight size={16} />
+            </Link>
+          </div>
         </div>
       </footer>
+
+      {/* Extension Download & Quick Install Modal */}
+      <AnimatePresence>
+        {installOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setInstallOpen(false)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 90,
+              background: 'rgba(11, 12, 15, 0.62)',
+              backdropFilter: 'blur(6px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem'
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              onClick={(e) => e.stopPropagation()}
+              className="pg-card"
+              style={{
+                width: '100%',
+                maxWidth: '520px',
+                padding: '1.5rem',
+                boxShadow: 'var(--shadow-lg)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '1.1rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                <div>
+                  <div className="mono" style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
+                    CHROME • BRAVE • EDGE
+                  </div>
+                  <h3 style={{ fontFamily: 'var(--font-heading)', margin: '0.2rem 0 0', fontSize: '1.25rem', fontWeight: 700 }}>
+                    Add PatternGuard to Your Browser
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInstallOpen(false)}
+                  className="pg-btn pg-btn-ghost"
+                  style={{ padding: '0.3rem' }}
+                  aria-label="Close install dialog"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <a
+                href="/patternguard-extension.zip"
+                download="patternguard-extension.zip"
+                className="pg-btn pg-btn-primary"
+                style={{ textDecoration: 'none', width: '100%', padding: '0.78rem', fontSize: '0.94rem', justifyContent: 'center' }}
+              >
+                <Download size={16} /> Download PatternGuard Extension (.zip)
+              </a>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                {[
+                  {
+                    step: '1',
+                    title: 'Unzip the downloaded file',
+                    desc: 'Extract patternguard-extension.zip so you have the extension folder.'
+                  },
+                  {
+                    step: '2',
+                    title: 'Open your browser Extensions page',
+                    desc: 'Paste the link below into a new tab and turn ON "Developer mode" at the top right.'
+                  },
+                  {
+                    step: '3',
+                    title: 'Drag & drop the folder onto that page',
+                    desc: 'PatternGuard installs immediately and warns you automatically on shopping sites.'
+                  }
+                ].map((item) => (
+                  <div
+                    key={item.step}
+                    style={{
+                      display: 'flex',
+                      gap: '0.75rem',
+                      padding: '0.75rem 0.85rem',
+                      borderRadius: '10px',
+                      background: 'var(--bg-surface-subtle)',
+                      border: '1px solid var(--border-subtle)'
+                    }}
+                  >
+                    <div
+                      className="mono"
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '7px',
+                        background: 'var(--accent-ink)',
+                        color: '#f59e0b',
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        flexShrink: 0
+                      }}
+                    >
+                      {item.step}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>{item.title}</div>
+                      <div style={{ fontSize: '0.79rem', color: 'var(--text-secondary)', marginTop: '2px' }}>{item.desc}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {['chrome://extensions/', 'brave://extensions/', 'edge://extensions/'].map((extUrl) => (
+                  <button
+                    key={extUrl}
+                    type="button"
+                    onClick={() => handleCopyExtUrl(extUrl)}
+                    className="pg-btn pg-btn-secondary mono"
+                    style={{ padding: '0.35rem 0.65rem', fontSize: '0.72rem', flex: '1 1 auto' }}
+                  >
+                    {copiedUrl === extUrl ? <Check size={12} style={{ color: 'var(--status-success)' }} /> : <Copy size={12} />}
+                    {copiedUrl === extUrl ? 'Copied!' : extUrl}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

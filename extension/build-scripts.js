@@ -1,5 +1,4 @@
 import esbuild from 'esbuild';
-import copyfiles from 'copyfiles';
 import fs from 'fs';
 
 async function buildExtension() {
@@ -32,8 +31,11 @@ async function buildExtension() {
     define: { 'process.env.NODE_ENV': '"production"' },
   });
 
-  // Copy manifest.json to dist
+  // Copy manifest.json and icons/ to dist
   fs.copyFileSync('manifest.json', 'dist/manifest.json');
+  if (fs.existsSync('icons')) {
+    fs.cpSync('icons', 'dist/icons', { recursive: true });
+  }
 
   console.log('✅ Extension build complete! Extension dist folder ready.');
 }

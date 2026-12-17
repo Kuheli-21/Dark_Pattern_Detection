@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Dark Pattern Detector",
+  "name": "PatternGuard — Dark Pattern Detector",
+  "short_name": "PatternGuard",
   "version": "1.0.0",
-  "description": "Scans DOM elements in real-time, detects deceptive dark patterns, and alerts users via isolated shadow DOM overlays.",
+  "description": "Detects deceptive dark patterns on e-commerce websites in real time and warns shoppers with isolated on-page alerts.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "permissions": [
     "activeTab",
     "storage",
@@ -13,7 +19,12 @@
   ],
   "action": {
     "default_popup": "index.html",
-    "default_title": "Dark Pattern Detector Console"
+    "default_title": "PatternGuard Console",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "background": {
     "service_worker": "background.js"
