@@ -13,6 +13,14 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(1, 'JWT_REFRESH_SECRET is required'),
   AI_SERVICE_URL: z.string().min(1, 'AI_SERVICE_URL is required'),
   CORS_ORIGINS: z.string().default('*'),
+  KEEP_ALIVE_URL: z.string().optional().default(''),
+  RENDER_EXTERNAL_URL: z.string().optional().default(''),
+  KEEP_ALIVE_INTERVAL_MINUTES: z.coerce.number().default(10),
+  KEEP_ALIVE_AI: z
+    .string()
+    .optional()
+    .default('true')
+    .transform((v) => v.toLowerCase() !== 'false'),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
