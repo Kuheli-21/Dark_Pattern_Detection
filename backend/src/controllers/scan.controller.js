@@ -140,7 +140,7 @@ const handleScan = async (req, res, next) => {
     if (validated.skipSave) {
       return res.status(200).json({
         domain: validated.domain,
-        riskScore: snippetCount > 0 ? Math.round((detectionCount / snippetCount) * 100) : 0,
+        riskScore: Website.calculateRiskScore(snippetCount, detectionCount),
         totalScans: snippetCount,
         totalDetections: detectionCount,
         scannedCount: snippetCount,

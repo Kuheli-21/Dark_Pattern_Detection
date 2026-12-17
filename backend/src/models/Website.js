@@ -37,14 +37,27 @@ const websiteSchema = new mongoose.Schema(
 );
 
 /**
- * Atomic upsert and rolling Bayesian risk score calculation.
- * Formula: Math.min(100, Math.round(((totalDetections + PRIOR_DETECTIONS) / (totalScans + PRIOR_SCANS)) * 100))
- * PRIOR_DETECTIONS = 1, PRIOR_SCANS = 5
+ * Calibrated e-commerce risk score (0-100) combining dark-pattern density
+ * and total deceptive-pattern exposure so real storefront pages (~1,000+ DOM nodes)
+ * do not round down to 0 when multiple dark patterns are present.
+ */
+websiteSchema.statics.calculateRiskScore = function (totalScans, totalDetections) {
+  const scans = Math.max(0, Number(totalScans) || 0);
+  const detections = Math.max(0, Number(totalDetections) || 0);
+  if (detections === 0 || scans === 0) return 0;
+
+  const densityRatio = detections / scans;
+  const densityComponent = Math.min(30, (densityRatio / 0.015) * 30);
+  const volumeComponent = 70 * (1 - Math.exp(-detections / 4));
+
+  return Math.min(100, Math.max(1, Math.round(densityComponent + volumeComponent)));
+};
+
+/**
+ * Atomic upsert and rolling calibrated risk score calculation.
  */
 websiteSchema.statics.upsertAndRecalculateScore = async function (domain, snippetCount, detectionCount) {
   const normalizedDomain = domain.toLowerCase().trim();
-  const PRIOR_DETECTIONS = 1;
-  const PRIOR_SCANS = 5;
 
   let website;
   try {
@@ -78,13 +91,7 @@ websiteSchema.statics.upsertAndRecalculateScore = async function (domain, snippe
     }
   }
 
-  const newScore =
-    website.totalDetections === 0
-      ? 0
-      : Math.min(
-          100,
-          Math.round(((website.totalDetections + PRIOR_DETECTIONS) / (website.totalScans + PRIOR_SCANS)) * 100)
-        );
+  const newScore = this.calculateRiskScore(website.totalScans, website.totalDetections);
 
   website.riskScore = newScore;
   await website.save();

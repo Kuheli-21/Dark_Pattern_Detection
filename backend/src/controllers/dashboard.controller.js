@@ -10,7 +10,7 @@ const getOverview = async (req, res, next) => {
     const [totalWebsites, highRiskWebsites, websiteAgg, detectionAgg, topPatternTypes, recentDetections, aiUp] =
       await Promise.all([
         Website.countDocuments(),
-        Website.countDocuments({ totalDetections: { $gt: 0 } }),
+        Website.countDocuments({ riskScore: { $gte: 70 } }),
         Website.aggregate([
           {
             $group: {
