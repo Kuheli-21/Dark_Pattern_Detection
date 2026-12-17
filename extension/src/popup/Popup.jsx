@@ -395,7 +395,7 @@ export default function Popup() {
           <div className="ext-empty">
             This page has not been scanned yet. Click <strong>Re-scan Page</strong> below to check for tricky wording.
           </div>
-        ) : visibleFlagged.length === 0 ? (
+        ) : errorMsg && flaggedResults.length === 0 ? null : visibleFlagged.length === 0 ? (
           <div className="ext-empty" style={{ borderStyle: 'solid', borderColor: 'var(--ext-success-border)' }}>
             <CheckCircle2 size={20} style={{ color: 'var(--ext-success)', marginBottom: '5px' }} />
             <div style={{ fontWeight: 600, color: 'var(--ext-text)', marginBottom: '2px' }}>
