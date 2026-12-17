@@ -4,7 +4,7 @@ import { isSystemOrLocalUrl, isNonEcommerceHost } from './utils/ecommerce';
 
 console.log('🛡️ [PatternGuard Service Worker] Initialized');
 
-const BACKEND_SCAN_URL = 'http://localhost:5000/api/scan';
+const BACKEND_SCAN_URL = 'https://patternguard-backend.onrender.com/api/scan';
 
 function getPageKey(url) {
   try {
@@ -203,7 +203,7 @@ async function scanInChunks(url, domain, textSnippets, chunkSize = 150) {
 
 async function performScanApi(url, domain, textSnippets) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(() => controller.abort(), 60000);
 
   try {
     const res = await fetch(BACKEND_SCAN_URL, {

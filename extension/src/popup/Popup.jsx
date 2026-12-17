@@ -14,7 +14,7 @@ import {
 import './Popup.css';
 import { isSystemOrLocalUrl, isNonEcommerceHost, isKnownEcommerceUrl } from '../utils/ecommerce';
 
-const DASHBOARD_URL = 'http://localhost:5173/overview';
+const DASHBOARD_URL = 'https://dark-pattern-detection-livid.vercel.app/overview';
 
 function getPageKey(url) {
   if (!url) return '';
