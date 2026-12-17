@@ -8,7 +8,8 @@ class ModelManager:
     def __init__(self):
         self.model = None
         self.tokenizer = None
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        force_cpu = bool(os.environ.get("SPACE_ID")) or os.environ.get("FORCE_CPU", "").lower() in {"1", "true", "yes"}
+        self.device = torch.device("cpu" if force_cpu else ("cuda" if torch.cuda.is_available() else "cpu"))
 
     def load_model(self):
         model_dir = settings.model_path
