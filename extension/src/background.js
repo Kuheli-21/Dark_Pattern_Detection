@@ -4,7 +4,8 @@ import { isSystemOrLocalUrl, isNonEcommerceHost } from './utils/ecommerce';
 
 console.log('🛡️ [PatternGuard Service Worker] Initialized');
 
-const BACKEND_SCAN_URL = 'https://patternguard-backend.onrender.com/api/scan';
+const BACKEND_BASE_URL = 'https://patternguard-backend.onrender.com/api';
+const BACKEND_SCAN_URL = `${BACKEND_BASE_URL}/scan`;
 
 function getPageKey(url) {
   try {
@@ -61,6 +62,51 @@ if (chrome.tabs && chrome.tabs.onUpdated) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'SYNC_AUTH') {
+    const pgAuth =
+      request.token && request.user
+        ? { token: request.token, user: request.user, updatedAt: Date.now() }
+        : null;
+    chrome.storage.local.set({ pgAuth }, () => {
+      sendResponse({ success: true, authenticated: Boolean(pgAuth) });
+    });
+    return true;
+  }
+
+  if (request.action === 'EXT_LOGIN') {
+    const { email, password } = request;
+    fetch(`${BACKEND_BASE_URL}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, clientType: 'extension' }),
+    })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(body?.error?.message || body?.message || `Login failed (${res.status})`);
+        }
+        const token = body.extensionToken || body.accessToken;
+        if (!token || !body.user) {
+          throw new Error('Authentication response missing token.');
+        }
+        const pgAuth = { token, user: body.user, updatedAt: Date.now() };
+        chrome.storage.local.set({ pgAuth, scansByTab: {} }, () => {
+          sendResponse({ success: true, auth: pgAuth });
+        });
+      })
+      .catch((err) => {
+        sendResponse({ success: false, error: err.message || 'Sign in failed.' });
+      });
+    return true;
+  }
+
+  if (request.action === 'EXT_LOGOUT') {
+    chrome.storage.local.set({ pgAuth: null, scansByTab: {} }, () => {
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
   if (request.action === 'CLEAR_TAB_CACHE') {
     const tabId = sender.tab ? sender.tab.id : request.tabId;
     clearTabState(tabId);
@@ -201,14 +247,32 @@ async function scanInChunks(url, domain, textSnippets, chunkSize = 150) {
   };
 }
 
+async function getStoredAuthToken() {
+  return new Promise((resolve) => {
+    try {
+      chrome.storage.local.get(['pgAuth'], (stored) => {
+        resolve(stored?.pgAuth?.token || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 async function performScanApi(url, domain, textSnippets) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 60000);
 
   try {
+    const token = await getStoredAuthToken();
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
     const res = await fetch(BACKEND_SCAN_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ url, domain, textSnippets }),
       signal: controller.signal,
     });

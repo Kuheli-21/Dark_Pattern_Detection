@@ -10,7 +10,7 @@ const listDetections = async (req, res, next) => {
     const limit = parseInt(req.query.limit, 10) || 20;
     const skip = (page - 1) * limit;
 
-    const query = {};
+    const query = { userId: req.user._id };
 
     if (req.query.isDarkPattern !== undefined) {
       query.isDarkPattern = req.query.isDarkPattern === 'true';
@@ -22,7 +22,10 @@ const listDetections = async (req, res, next) => {
 
     if (req.query.domain) {
       const escaped = req.query.domain.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const websites = await Website.find({ domain: { $regex: escaped, $options: 'i' } }).select('_id');
+      const websites = await Website.find({
+        userId: req.user._id,
+        domain: { $regex: escaped, $options: 'i' },
+      }).select('_id');
       if (websites.length > 0) {
         query.websiteId = { $in: websites.map((w) => w._id) };
       } else {
@@ -62,7 +65,10 @@ const listDetections = async (req, res, next) => {
  */
 const getDetectionById = async (req, res, next) => {
   try {
-    const detection = await Detection.findById(req.params.id).populate('websiteId', 'domain riskScore');
+    const detection = await Detection.findOne({
+      _id: req.params.id,
+      userId: req.user._id,
+    }).populate('websiteId', 'domain riskScore');
 
     if (!detection) {
       return res.status(404).json({

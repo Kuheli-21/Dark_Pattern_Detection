@@ -9,6 +9,18 @@ let scanDebounceTimer = null;
 let domObserver = null;
 const DEBOUNCE_DELAY_MS = 1000;
 
+function isDashboardOrigin(origin) {
+  if (!origin) return false;
+  if (
+    origin === 'https://dark-pattern-detection-livid.vercel.app' ||
+    origin === 'http://localhost:5173' ||
+    origin === 'http://127.0.0.1:5173'
+  ) {
+    return true;
+  }
+  return origin.startsWith('https://') && origin.endsWith('.vercel.app') && origin.includes('dark-pattern-detection');
+}
+
 function isExtensionContextValid() {
   try {
     return typeof chrome !== 'undefined' && Boolean(chrome.runtime && chrome.runtime.id);
@@ -312,6 +324,20 @@ if (!window.__patternGuardInjected) {
         return false;
       }
     });
+  }
+
+  if (isDashboardOrigin(window.location.origin)) {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || !isDashboardOrigin(event.origin)) return;
+      if (event.data && event.data.type === 'PATTERNGUARD_AUTH_SYNC') {
+        safeSendMessage({
+          action: 'SYNC_AUTH',
+          user: event.data.user || null,
+          token: event.data.token || null,
+        });
+      }
+    });
+    window.postMessage({ type: 'PATTERNGUARD_AUTH_REQUEST' }, window.location.origin);
   }
 
   if (document.readyState === 'complete' || document.readyState === 'interactive') {

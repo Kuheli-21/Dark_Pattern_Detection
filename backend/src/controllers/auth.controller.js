@@ -2,6 +2,7 @@ const User = require('../models/User');
 const { signupSchema, loginSchema, updateProfileSchema } = require('../validators/auth.validators');
 const {
   signAccessToken,
+  signExtensionToken,
   signRefreshToken,
   verifyRefreshToken,
   hashToken,
@@ -52,16 +53,20 @@ const signup = async (req, res, next) => {
 
     const payload = { userId: user._id.toString(), email: user.email };
     const accessToken = signAccessToken(payload);
-    const refreshToken = signRefreshToken(payload);
+    const extensionToken = signExtensionToken(payload);
+    const isExtensionClient = req.body?.clientType === 'extension';
 
-    user.refreshTokenHash = hashToken(refreshToken);
+    if (!isExtensionClient) {
+      const refreshToken = signRefreshToken(payload);
+      user.refreshTokenHash = hashToken(refreshToken);
+      res.cookie('refreshToken', refreshToken, COOKIE_OPTIONS);
+    }
     await user.save();
-
-    res.cookie('refreshToken', refreshToken, COOKIE_OPTIONS);
 
     return res.status(201).json({
       message: 'User registered successfully',
       accessToken,
+      extensionToken,
       user: serializeUser(user),
     });
   } catch (error) {
@@ -98,15 +103,19 @@ const login = async (req, res, next) => {
 
     const payload = { userId: user._id.toString(), email: user.email };
     const accessToken = signAccessToken(payload);
-    const refreshToken = signRefreshToken(payload);
+    const extensionToken = signExtensionToken(payload);
+    const isExtensionClient = req.body?.clientType === 'extension';
 
-    user.refreshTokenHash = hashToken(refreshToken);
+    if (!isExtensionClient) {
+      const refreshToken = signRefreshToken(payload);
+      user.refreshTokenHash = hashToken(refreshToken);
+      res.cookie('refreshToken', refreshToken, COOKIE_OPTIONS);
+    }
     await user.save();
-
-    res.cookie('refreshToken', refreshToken, COOKIE_OPTIONS);
 
     return res.status(200).json({
       accessToken,
+      extensionToken,
       user: serializeUser(user),
     });
   } catch (error) {
@@ -163,6 +172,7 @@ const refresh = async (req, res, next) => {
     // Issue new tokens (Rotation)
     const payload = { userId: user._id.toString(), email: user.email };
     const newAccessToken = signAccessToken(payload);
+    const extensionToken = signExtensionToken(payload);
     const newRefreshToken = signRefreshToken(payload);
 
     user.refreshTokenHash = hashToken(newRefreshToken);
@@ -172,6 +182,7 @@ const refresh = async (req, res, next) => {
 
     return res.status(200).json({
       accessToken: newAccessToken,
+      extensionToken,
       user: serializeUser(user),
     });
   } catch (error) {

@@ -9,7 +9,10 @@ import {
   Globe,
   CheckCircle2,
   Copy,
-  Check
+  Check,
+  UserCheck,
+  LogIn,
+  LogOut
 } from 'lucide-react';
 import './Popup.css';
 import { isSystemOrLocalUrl, isNonEcommerceHost, isKnownEcommerceUrl } from '../utils/ecommerce';
@@ -46,6 +49,12 @@ export default function Popup() {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [copiedIdx, setCopiedIdx] = useState(-1);
   const [nonEcommerceTab, setNonEcommerceTab] = useState(false);
+  const [authState, setAuthState] = useState(null);
+  const [showAuthForm, setShowAuthForm] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
 
   useEffect(() => {
     document.documentElement.setAttribute('data-ext-theme', theme);
@@ -82,13 +91,14 @@ export default function Popup() {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       setActiveTab(tab || null);
 
-      const storage = await chrome.storage.local.get(['extTheme', 'scannerEnabled', 'scansByTab']);
+      const storage = await chrome.storage.local.get(['extTheme', 'scannerEnabled', 'scansByTab', 'pgAuth']);
       if (storage.extTheme === 'dark' || storage.extTheme === 'light') {
         setTheme(storage.extTheme);
       }
       if (typeof storage.scannerEnabled === 'boolean') {
         setEnabled(storage.scannerEnabled);
       }
+      setAuthState(storage.pgAuth?.user ? storage.pgAuth : null);
 
       if (tab?.id) {
         const supported = await checkTabEcommerceSupport(tab);
@@ -120,6 +130,9 @@ export default function Popup() {
       if (area !== 'local') return;
       if (changes.scannerEnabled) {
         setEnabled(Boolean(changes.scannerEnabled.newValue));
+      }
+      if (changes.pgAuth) {
+        setAuthState(changes.pgAuth.newValue?.user ? changes.pgAuth.newValue : null);
       }
       if (changes.scansByTab && activeTab?.id) {
         if (isExcludedUrl(activeTab.url)) {
@@ -283,6 +296,37 @@ export default function Popup() {
     }
   };
 
+  const handlePopupLogin = async (e) => {
+    e.preventDefault();
+    if (!loginEmail.trim() || !loginPassword) return;
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const res = await chrome.runtime.sendMessage({
+        action: 'EXT_LOGIN',
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+      if (!res?.success || !res?.auth) {
+        setAuthError(res?.error || 'Invalid email or password.');
+      } else {
+        setAuthState(res.auth);
+        setShowAuthForm(false);
+        setLoginPassword('');
+      }
+    } catch {
+      setAuthError('Could not connect to PatternGuard backend.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePopupLogout = async () => {
+    await chrome.runtime.sendMessage({ action: 'EXT_LOGOUT' }).catch(() => {});
+    setAuthState(null);
+    setShowAuthForm(false);
+  };
+
   return (
     <div className="ext-root">
       {/* Header */}
@@ -324,6 +368,71 @@ export default function Popup() {
 
       {/* Main Content */}
       <main className="ext-body">
+        {/* Account Sync Status */}
+        <section className="ext-auth-bar">
+          {authState?.user ? (
+            <div className="ext-auth-row">
+              <div className="ext-auth-user">
+                <UserCheck size={13} style={{ color: 'var(--ext-success)', flexShrink: 0 }} />
+                <span className="ext-auth-name" title={authState.user.email}>
+                  {authState.user.name || authState.user.email}
+                </span>
+                <span className="ext-auth-pill">SYNCED</span>
+              </div>
+              <button
+                type="button"
+                className="ext-auth-link"
+                onClick={handlePopupLogout}
+                title="Disconnect account from extension"
+              >
+                <LogOut size={11} />
+                Sign out
+              </button>
+            </div>
+          ) : (
+            <div>
+              <div className="ext-auth-row">
+                <span className="ext-auth-hint">Sign in to save scans to your account</span>
+                <button
+                  type="button"
+                  className="ext-auth-link"
+                  onClick={() => {
+                    setShowAuthForm((v) => !v);
+                    setAuthError('');
+                  }}
+                >
+                  <LogIn size={11} />
+                  {showAuthForm ? 'Cancel' : 'Sign in'}
+                </button>
+              </div>
+              {showAuthForm && (
+                <form onSubmit={handlePopupLogin} className="ext-auth-form">
+                  <input
+                    type="email"
+                    className="ext-input"
+                    placeholder="Email address"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    required
+                  />
+                  <input
+                    type="password"
+                    className="ext-input"
+                    placeholder="Password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    required
+                  />
+                  {authError && <div className="ext-auth-err">{authError}</div>}
+                  <button type="submit" disabled={authBusy} className="ext-btn ext-btn-ink" style={{ width: '100%' }}>
+                    {authBusy ? 'Signing in...' : 'Connect Account'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* Domain & Risk Summary Card */}
         <section className="ext-card">
           <div className="ext-domain-row">

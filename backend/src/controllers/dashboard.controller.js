@@ -7,11 +7,13 @@ const aiService = require('../services/aiService');
  */
 const getOverview = async (req, res, next) => {
   try {
+    const userFilter = { userId: req.user._id };
     const [totalWebsites, highRiskWebsites, websiteAgg, detectionAgg, topPatternTypes, recentDetections, aiUp] =
       await Promise.all([
-        Website.countDocuments(),
-        Website.countDocuments({ riskScore: { $gte: 70 } }),
+        Website.countDocuments(userFilter),
+        Website.countDocuments({ ...userFilter, riskScore: { $gte: 70 } }),
         Website.aggregate([
+          { $match: userFilter },
           {
             $group: {
               _id: null,
@@ -21,14 +23,14 @@ const getOverview = async (req, res, next) => {
             },
           },
         ]),
-        Detection.countDocuments({ isDarkPattern: true }),
+        Detection.countDocuments({ ...userFilter, isDarkPattern: true }),
         Detection.aggregate([
-          { $match: { isDarkPattern: true, patternType: { $ne: null } } },
+          { $match: { ...userFilter, isDarkPattern: true, patternType: { $ne: null } } },
           { $group: { _id: '$patternType', count: { $sum: 1 } } },
           { $sort: { count: -1 } },
           { $limit: 10 },
         ]),
-        Detection.find()
+        Detection.find(userFilter)
           .populate('websiteId', 'domain riskScore')
           .sort({ createdAt: -1 })
           .limit(5),
@@ -65,6 +67,7 @@ const getOverview = async (req, res, next) => {
  */
 const getWebsiteScores = async (req, res, next) => {
   try {
+    const userFilter = { userId: req.user._id };
     const page = parseInt(req.query.page, 10) || 1;
     const limit = parseInt(req.query.limit, 10) || 20;
     const skip = (page - 1) * limit;
@@ -75,8 +78,8 @@ const getWebsiteScores = async (req, res, next) => {
     sortOption[sortField] = sortOrder;
 
     const [websites, total] = await Promise.all([
-      Website.find().sort(sortOption).skip(skip).limit(limit),
-      Website.countDocuments(),
+      Website.find(userFilter).sort(sortOption).skip(skip).limit(limit),
+      Website.countDocuments(userFilter),
     ]);
 
     return res.status(200).json({
@@ -105,6 +108,7 @@ const getTrends = async (req, res, next) => {
     const trends = await Detection.aggregate([
       {
         $match: {
+          userId: req.user._id,
           createdAt: { $gte: startDate },
         },
       },

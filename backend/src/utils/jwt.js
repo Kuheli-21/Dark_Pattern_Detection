@@ -18,6 +18,13 @@ const signAccessToken = (payload) => {
 };
 
 /**
+ * Signs a longer-lived extension bearer token without rotating web refresh cookies
+ */
+const signExtensionToken = (payload) => {
+  return jwt.sign({ ...payload, scope: 'extension' }, env.JWT_ACCESS_SECRET, { expiresIn: '30d' });
+};
+
+/**
  * Signs a 7-day refresh token with unique nonce
  */
 const signRefreshToken = (payload) => {
@@ -53,6 +60,7 @@ const verifyRefreshToken = (token) => {
 module.exports = {
   hashToken,
   signAccessToken,
+  signExtensionToken,
   signRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,

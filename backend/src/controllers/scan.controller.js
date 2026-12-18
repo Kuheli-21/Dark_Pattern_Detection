@@ -31,6 +31,14 @@ const NON_ECOMMERCE_HOSTS = [
   'slack.com',
   'notion.so',
   'figma.com',
+  'render.com',
+  'onrender.com',
+  'vercel.com',
+  'vercel.app',
+  'netlify.app',
+  'netlify.com',
+  'huggingface.co',
+  'hf.space',
   'wikipedia.org',
   'whatsapp.com',
   'netflix.com',
@@ -149,11 +157,14 @@ const handleScan = async (req, res, next) => {
       });
     }
 
-    // Atomically recalculate Website risk score
+    const userId = req.user ? req.user._id : null;
+
+    // Atomically recalculate per-user Website risk score
     const website = await Website.upsertAndRecalculateScore(
       validated.domain,
       snippetCount,
-      detectionCount
+      detectionCount,
+      userId
     );
 
     // Prepare and insert detection documents (only for flagged dark patterns!)
@@ -163,7 +174,7 @@ const handleScan = async (req, res, next) => {
         const textSnippet = item.text || item.snippetText || '';
         return {
           websiteId: website._id,
-          userId: req.user ? req.user._id : null,
+          userId,
           snippetText: textSnippet,
           patternType: getCategoryForSnippet(textSnippet),
           isDarkPattern: true,

@@ -2,10 +2,15 @@ const mongoose = require('mongoose');
 
 const websiteSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
     domain: {
       type: String,
       required: true,
-      unique: true,
       index: true,
       lowercase: true,
       trim: true,
@@ -36,6 +41,8 @@ const websiteSchema = new mongoose.Schema(
   }
 );
 
+websiteSchema.index({ userId: 1, domain: 1 }, { unique: true });
+
 /**
  * Calibrated e-commerce risk score (0-100) combining dark-pattern density
  * and total deceptive-pattern exposure so real storefront pages (~1,000+ DOM nodes)
@@ -56,14 +63,21 @@ websiteSchema.statics.calculateRiskScore = function (totalScans, totalDetections
 /**
  * Atomic upsert and rolling calibrated risk score calculation.
  */
-websiteSchema.statics.upsertAndRecalculateScore = async function (domain, snippetCount, detectionCount) {
+websiteSchema.statics.upsertAndRecalculateScore = async function (
+  domain,
+  snippetCount,
+  detectionCount,
+  userId = null
+) {
   const normalizedDomain = domain.toLowerCase().trim();
+  const ownerFilter = { userId: userId || null, domain: normalizedDomain };
 
   let website;
   try {
     website = await this.findOneAndUpdate(
-      { domain: normalizedDomain },
+      ownerFilter,
       {
+        $setOnInsert: { userId: userId || null, domain: normalizedDomain },
         $inc: {
           totalScans: snippetCount,
           totalDetections: detectionCount,
@@ -76,7 +90,7 @@ websiteSchema.statics.upsertAndRecalculateScore = async function (domain, snippe
     // If a duplicate key error happens due to concurrent upsert race, retry once
     if (error.code === 11000) {
       website = await this.findOneAndUpdate(
-        { domain: normalizedDomain },
+        ownerFilter,
         {
           $inc: {
             totalScans: snippetCount,
